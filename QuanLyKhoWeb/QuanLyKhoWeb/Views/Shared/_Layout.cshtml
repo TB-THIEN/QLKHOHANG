@@ -1,10 +1,15 @@
 <!DOCTYPE html>
+@{
+    // Tên + logo cửa hàng lấy từ "Thông tin cửa hàng" (cache trong IThuongHieuService).
+    var thuongHieu = await ViewContext.HttpContext.RequestServices
+        .GetRequiredService<QuanLyKhoWeb.Services.Interfaces.IThuongHieuService>().LayAsync();
+}
 <html lang="vi">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="Hệ thống quản lý kho hàng" />
-    <title>@(ViewData["Title"] ?? "Tổng quan") - Sổ Kho</title>
+    <title>@(ViewData["Title"] ?? "Tổng quan") - @thuongHieu.TenCuaHang</title>
     <link rel="stylesheet" href="~/fonts/fonts.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="~/lib/bootstrap-icons/bootstrap-icons.min.css" />
@@ -30,9 +35,16 @@
     <div class="sidebar-backdrop" id="sidebarBackdrop" aria-hidden="true"></div>
     <aside class="app-sidebar" aria-label="Menu chính">
         <div class="app-logo">
-            <div class="logo-box" aria-hidden="true"><span></span></div>
+            @if (!string.IsNullOrWhiteSpace(thuongHieu.DuongDanLogo))
+            {
+                <span class="logo-img"><img src="@thuongHieu.DuongDanLogo" alt="Logo @thuongHieu.TenCuaHang" /></span>
+            }
+            else
+            {
+                <div class="logo-box" aria-hidden="true"><span></span></div>
+            }
             <div>
-                <span class="logo-text">Kho hàng</span>
+                <span class="logo-text" title="@thuongHieu.TenCuaHang">@thuongHieu.TenCuaHang</span>
                 <span class="logo-sub">Quản lý kho hàng</span>
             </div>
         </div>
@@ -128,7 +140,7 @@
             @RenderBody()
         </main>
         <footer class="app-footer">
-            <span>&copy; 2026 Sổ Kho</span>
+            <span>&copy; 2026 @thuongHieu.TenCuaHang</span>
             <span>Quản lý kho hàng nội bộ</span>
         </footer>
     </div>

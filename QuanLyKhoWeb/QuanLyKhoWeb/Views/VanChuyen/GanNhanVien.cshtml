@@ -112,8 +112,15 @@
                     </div>
                     <div class="mb-3">
                         <label class="form-label required">Nhân viên giao</label>
-                        <select name="maNvGiao" class="form-select">
-                            <option value="">Chọn nhân viên</option>
+                        @if (!nvList.Any())
+                        {
+                            <div class="callout callout--warning mb-2">
+                                <i class="bi bi-exclamation-triangle"></i>
+                                <span>Chưa có nhân viên nào được phép nhận vận đơn. Vào <b>Nhân viên</b> và bật ô <b>"Được nhận vận đơn"</b> cho vai trò đi giao hàng, hoặc tạo nhân viên với vai trò <b>Nhân viên giao hàng</b>.</span>
+                            </div>
+                        }
+                        <select name="maNvGiao" class="form-select" @(nvList.Any() ? "" : "disabled")>
+                            <option value="">@(nvList.Any() ? "Chọn nhân viên" : "— Chưa có nhân viên giao hàng —")</option>
                             @foreach (var nv in nvList)
                             {
                                 @if (Model.MaNhanVienGiaoHang == nv.MaNguoiDung)

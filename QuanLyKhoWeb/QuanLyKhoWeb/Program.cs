@@ -18,6 +18,25 @@ builder.Services.AddControllersWithViews(options =>
 {
     options.Filters.Add(new AuthorizeFilter(
         new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build()));
+
+    // Câu báo lỗi binding mặc định là tiếng Anh ("The field ... must be a number.")
+    // và được render thành data-val-number nên hiện cả ở client lẫn server.
+    // Đổi sang tiếng Việt cho khớp giao diện.
+    var thongBaoBinding = options.ModelBindingMessageProvider;
+    thongBaoBinding.SetValueMustBeANumberAccessor(
+        tenTruong => $"Ô \"{tenTruong}\" phải là số.");
+    thongBaoBinding.SetNonPropertyValueMustBeANumberAccessor(
+        () => "Giá trị phải là số.");
+    thongBaoBinding.SetValueMustNotBeNullAccessor(
+        tenTruong => $"Vui lòng nhập {tenTruong}.");
+    thongBaoBinding.SetAttemptedValueIsInvalidAccessor(
+        (giaTri, tenTruong) => $"Giá trị \"{giaTri}\" không hợp lệ cho ô \"{tenTruong}\".");
+    thongBaoBinding.SetNonPropertyAttemptedValueIsInvalidAccessor(
+        giaTri => $"Giá trị \"{giaTri}\" không hợp lệ.");
+    thongBaoBinding.SetUnknownValueIsInvalidAccessor(
+        tenTruong => $"Giá trị của ô \"{tenTruong}\" không hợp lệ.");
+    thongBaoBinding.SetNonPropertyUnknownValueIsInvalidAccessor(
+        () => "Giá trị không hợp lệ.");
 });
 
 builder.Services.AddDbContext<DoAnQlkContext>(options =>
@@ -30,6 +49,8 @@ builder.Services.AddScoped<INguoiDungService, NguoiDungService>();
 builder.Services.AddScoped<IDonHangService, DonHangService>();
 builder.Services.AddScoped<IEmailService, EmailService>();
 builder.Services.AddScoped<INhanVienService, NhanVienService>();
+// Tên + logo cửa hàng cho sidebar / trang đăng nhập (cache ngắn trong bộ nhớ).
+builder.Services.AddScoped<IThuongHieuService, ThuongHieuService>();
 
 // Trợ lý AI: khóa API đọc từ user-secrets (Ai:ApiKey), không nằm trong appsettings.json.
 builder.Services.Configure<AiCauHinh>(builder.Configuration.GetSection(AiCauHinh.SectionName));
@@ -169,6 +190,8 @@ builder.Services.AddAuthorization(options =>
     ThemPolicy("DuocXacNhanGiao", QuyenNguoiDung.XacNhanGiao);
     // Hủy đơn: theo cột co_quyen_huy_don của vai trò
     ThemPolicy("DuocHuyDon", QuyenNguoiDung.HuyDon);
+    // Trả hàng: Quản lý + Nhân viên bán hàng
+    ThemPolicy("DuocTraHang", QuyenNguoiDung.TraHang);
     // Cấu hình cửa hàng (thông tin người bán trên hóa đơn): chỉ Quản lý
     ThemPolicy("SuaCauHinhCuaHang", QuyenNguoiDung.SuaCauHinhCuaHang);
 });

@@ -159,9 +159,19 @@
         <div class="summary-card">
             <div class="summary-head"><i class="bi bi-upc-scan"></i>Mã SKU dự kiến</div>
             <div class="summary-body">
-                <div class="sku-preview" id="skuPreview" aria-live="polite">
-                    <span data-part="nhom">NHÓM</span><span class="dash">-</span><span data-part="ten">TÊN</span><span class="dash">-</span><span data-part="chatlieu">CHẤTLIỆU</span><span class="dash">+</span><span data-part="mau">MÀU</span><span class="dash">-</span><span data-part="thoiGian">YYMM###</span>
-                </div>
+                <partial name="_TheMa" model="@(new QuanLyKhoWeb.Models.ViewModels.TheMaVm {
+                    Nhan = "Mã SKU",
+                    Icon = "bi-upc-scan",
+                    Id = "skuPreview",
+                    Phan = new [] {
+                        new QuanLyKhoWeb.Models.ViewModels.PhanMa("nhom", "NHÓM"),
+                        new QuanLyKhoWeb.Models.ViewModels.PhanMa("ten", "TÊN"),
+                        new QuanLyKhoWeb.Models.ViewModels.PhanMa("chatlieu", "CHẤTLIỆU"),
+                        new QuanLyKhoWeb.Models.ViewModels.PhanMa("mau", "MÀU"),
+                        new QuanLyKhoWeb.Models.ViewModels.PhanMa("thoiGian", "YYMM###")
+                    },
+                    DauNoi = i => i == 2 ? "+" : "-"
+                })" />
                 <dl class="m-0">
                     <div class="summary-row"><dt>Tên sản phẩm</dt><dd id="sumTen">Chưa nhập</dd></div>
                     <div class="summary-row"><dt>Danh mục</dt><dd id="sumDanhMuc">Chưa nhập</dd></div>
@@ -176,7 +186,7 @@
         </div>
         <div class="summary-card">
             <div class="summary-body">
-                <div class="summary-note"><i class="bi bi-info-circle"></i><span>Mã SKU do hệ thống cấp khi lưu và được giữ nguyên về sau. Tồn kho chỉ cộng khi tạo phiếu nhập.</span></div>
+                <div class="summary-note"><i class="bi bi-info-circle"></i><span>Mã SKU cấp khi lưu và giữ nguyên về sau. Tồn kho chỉ cộng khi tạo phiếu nhập.</span></div>
             </div>
         </div>
     </aside>

@@ -156,6 +156,14 @@ small { font-size: var(--fs-sm); }
   border: 1px solid var(--kho-primary);
   border-radius: var(--radius-xs);
 }
+/* Logo cửa hàng đã tải lên: khung vuông cố định, ảnh co vừa để không méo */
+.app-logo .logo-img {
+  width: 32px; height: 32px; flex-shrink: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: #fff; border: 1px solid var(--kho-line-2);
+  border-radius: var(--radius-xs); overflow: hidden;
+}
+.app-logo .logo-img img { width: 100%; height: 100%; object-fit: contain; display: block; padding: 2px; }
 .app-logo .logo-box::before,
 .app-logo .logo-box::after {
   content: ""; display: block; height: 100%; border-radius: 1px;
@@ -171,6 +179,8 @@ small { font-size: var(--fs-sm); }
   display: block; font-family: var(--font-display); font-weight: 600;
   font-size: 18px; letter-spacing: -.01em; color: var(--kho-ink);
   line-height: 1.05;
+  /* Tên cửa hàng dài thì cắt bằng dấu … thay vì đẩy vỡ sidebar */
+  max-width: 176px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .logo-sub {
   display: block; font-size: 10.5px; color: var(--kho-ink-3);
@@ -715,9 +725,16 @@ input[type="password"]::-ms-reveal, input[type="password"]::-ms-clear { display:
 }
 .form-grid .span-2 { grid-column: span 2; }
 .form-grid .span-full { grid-column: 1 / -1; }
+/* Hàng 2 ô cố định (VD: Tên đăng nhập + Mật khẩu) — luôn nằm cạnh nhau
+   ở desktop, tự xếp dọc trên điện thoại. */
+.form-hang {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 18px;
+}
 @media (max-width: 640px) {
   .form-grid { grid-template-columns: 1fr; }
   .form-grid .span-2 { grid-column: auto; }
+  .form-hang { grid-template-columns: 1fr; }
 }
 
 .summary-card {
@@ -763,6 +780,34 @@ input[type="password"]::-ms-reveal, input[type="password"]::-ms-clear { display:
 .summary-actions .btn-primary { padding: 10px 16px; }
 .summary-note { margin-top: 2px; font-size: 11.5px; color: var(--kho-ink-3); line-height: 1.55; display: flex; gap: 8px; }
 .summary-note i { color: var(--kho-primary); font-size: 14px; margin-top: 1px; }
+
+/* Thẻ mã dùng chung (_TheMa): một kiểu khối mã duy nhất cho 5 trang tạo mới.
+   Gọn hơn ô input cũ: nhãn nhỏ + hộp nét đứt chữ mono, cao ~54px. */
+.ma-the {
+  display: flex; flex-direction: column; gap: 5px;
+  padding: 9px 11px 10px;
+  background: var(--kho-surface-2);
+  border: 1px solid var(--kho-line-2);
+  border-radius: var(--radius-sm);
+}
+.ma-the__nhan {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
+  color: var(--kho-ink-3);
+}
+.ma-the__nhan i { font-size: 12px; color: var(--kho-primary); }
+.ma-the__ma {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 0;
+  font-family: var(--font-mono); font-size: 13px; font-weight: 600;
+  line-height: 1.6; color: var(--kho-primary); word-break: break-all;
+}
+.ma-the__ma .dash { color: var(--kho-line-2); padding: 0 2px; }
+.ma-the__ma [data-part].is-empty { color: var(--kho-ink-3); opacity: .6; }
+.ma-the__cho {
+  font-size: 12.5px; font-style: italic; color: var(--kho-ink-3);
+  line-height: 1.5;
+}
+.ma-the__ghi-chu { font-size: 11px; color: var(--kho-ink-3); line-height: 1.5; }
 
 .form-block, .row.g-3 > [class*="col-"] > .app-card { height: 100%; }
 .row.g-3 > [class*="col-"] > .app-card { height: auto; }
@@ -1103,6 +1148,16 @@ body.dang-xem-anh { overflow: hidden; }
 }
 .login-brand span { display: block; height: 4px; border-radius: 1px; background: var(--kho-accent); }
 .login-brand span:nth-child(2) { background: #fff; }
+/* Logo cửa hàng đã tải lên: khung cao 64px, rộng tự co theo ảnh (tối đa 220px)
+   để logo ngang/dọc đều đọc được, ảnh co vừa khung và không méo. */
+.login-logo {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: auto; min-width: 64px; max-width: 220px; height: 64px;
+  margin: 0 0 16px;
+  padding: 6px; background: #fff;
+  border: 1px solid var(--kho-line-2); border-radius: var(--radius-sm);
+}
+.login-logo img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
 .login-card h1 {
   font-family: var(--font-display); font-size: 27px; font-weight: 600;
   letter-spacing: -.012em; color: var(--kho-ink); margin-bottom: 3px;

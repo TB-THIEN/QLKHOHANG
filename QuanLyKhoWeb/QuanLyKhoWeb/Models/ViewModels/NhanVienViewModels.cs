@@ -45,10 +45,14 @@ namespace QuanLyKhoWeb.Models.ViewModels
         [Display(Name = "Trạng thái")]
         public bool TrangThaiHoatDong { get; set; } = true; // true=đang làm, false=nghỉ làm (ẩn khỏi danh sách)
 
-        // Chỉ có hiệu lực khi "Vai trò" là tên mới (SP tự tạo vai trò với cờ này).
-        // Vai trò đã tồn tại thì giữ nguyên quyền cũ của vai trò đó.
+        // Ghi chú: quyền nhận vận đơn KHÔNG còn là ô nhập ở form Thêm nữa.
+        // Quyền này suy ra từ tên vai trò (đúng "Nhân viên giao hàng" là tự có quyền),
+        // xem QuyenNguoiDung.LaVaiTroGiaoHangChuan + NhanVienController.Create.
+        // Giữ lại thuộc tính để không vỡ các chỗ bind form cũ; không hiển thị ở view.
         [Display(Name = "Được nhận vận đơn")]
         public bool GiaoHang { get; set; } = false;
+
+        public bool DaChonGiaoHang { get; set; }
     }
 
     public class NhanVienEditVm

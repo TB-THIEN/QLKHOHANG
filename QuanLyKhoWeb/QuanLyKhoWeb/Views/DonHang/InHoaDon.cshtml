@@ -13,6 +13,7 @@
 
     var tongSoLuong = dh.ChiTietDonHangs.Sum(c => c.SoLuong);
     var daHuy = dh.TrangThai == "CANCELLED";
+    var daTra = dh.TrangThai == "DA_TRA";
     var hinhThuc = dh.HinhThucNhanHang == "GIAO_HANG" ? "Giao hàng tận nơi" : "Nhận tại cửa hàng";
 }
 <div class="in-toolbar">
@@ -55,6 +56,10 @@
         @if (daHuy)
         {
             <div class="in-title__sub" style="color:#C0392B;font-weight:600;text-transform:uppercase">Đơn hàng đã hủy — không có giá trị thanh toán</div>
+        }
+        @if (daTra)
+        {
+            <div class="in-title__sub" style="color:#C0392B;font-weight:600;text-transform:uppercase">@HienThiDonHang.DaHoanTien</div>
         }
     </div>
 

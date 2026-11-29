@@ -88,7 +88,11 @@
         <div class="summary-card">
             <div class="summary-head"><i class="bi bi-ticket-perforated"></i>Mã sắp tạo</div>
             <div class="summary-body">
-                <div class="sku-preview">@ViewBag.MaTuSinh</div>
+                <partial name="_TheMa" model="@(new QuanLyKhoWeb.Models.ViewModels.TheMaVm {
+                    Nhan = "Mã khuyến mãi",
+                    Icon = "bi-ticket-perforated",
+                    Ma = ViewBag.MaTuSinh as string
+                })" />
                 <dl class="m-0">
                     <div class="summary-row"><dt>Chương trình</dt><dd id="sumTen">Chưa nhập</dd></div>
                     <div class="summary-row"><dt>Mức giảm</dt><dd id="sumGiam">Chưa nhập</dd></div>
@@ -104,7 +108,7 @@
         </div>
         <div class="summary-card">
             <div class="summary-body">
-                <div class="summary-note"><i class="bi bi-info-circle"></i><span>Mã đã được dùng trong đơn hàng sẽ không xóa được, nhằm giữ lịch sử bán hàng.</span></div>
+                <div class="summary-note"><i class="bi bi-info-circle"></i><span>Mã đã dùng trong đơn hàng sẽ không xóa được, để giữ lịch sử bán hàng.</span></div>
             </div>
         </div>
     </aside>

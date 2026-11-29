@@ -19,6 +19,7 @@ namespace QuanLyKhoWeb.Models.ViewModels
         public int TongDon { get; set; }
         public int HoanTat { get; set; }
         public int DaHuy { get; set; }
+        public int DaTra { get; set; }
         public int ChoXuLy { get; set; }
         public decimal GiaTri { get; set; }
     }

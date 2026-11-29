@@ -2,13 +2,16 @@
 @{
     Layout = null;
     ViewData["Title"] = "Quên mật khẩu";
+    // Cùng thương hiệu với trang đăng nhập (tên + logo trong "Thông tin cửa hàng")
+    var thuongHieu = await ViewContext.HttpContext.RequestServices
+        .GetRequiredService<QuanLyKhoWeb.Services.Interfaces.IThuongHieuService>().LayAsync();
 }
 <!DOCTYPE html>
 <html lang="vi">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Quên mật khẩu - Sổ Kho</title>
+    <title>Quên mật khẩu - @thuongHieu.TenCuaHang</title>
     <link rel="stylesheet" href="~/fonts/fonts.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="~/lib/bootstrap-icons/bootstrap-icons.min.css" />
@@ -18,9 +21,16 @@
 <main class="login-wrap">
     <div class="login-card@(ViewData.ModelState.IsValid ? "" : " shake")">
         <div class="text-center mb-4">
-            <div class="login-brand" aria-hidden="true"><span></span><span></span><span></span></div>
+            @if (!string.IsNullOrWhiteSpace(thuongHieu.DuongDanLogo))
+            {
+                <div class="login-logo"><img src="@thuongHieu.DuongDanLogo" alt="Logo @thuongHieu.TenCuaHang" /></div>
+            }
+            else
+            {
+                <div class="login-brand" aria-hidden="true"><span></span><span></span><span></span></div>
+            }
             <h1>Quên mật khẩu</h1>
-            <p class="login-sub mb-0">Nhập email để nhận mã xác nhận, sau đó đặt mật khẩu mới.</p>
+            <p class="login-sub mb-0">@thuongHieu.TenCuaHang — nhập email để nhận mã xác nhận, sau đó đặt mật khẩu mới.</p>
         </div>
         <div id="guiMaThongBao"></div>
         <form asp-action="QuenMatKhau" method="post" autocomplete="off">

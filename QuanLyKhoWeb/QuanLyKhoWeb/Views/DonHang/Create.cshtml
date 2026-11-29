@@ -50,7 +50,7 @@
                     <input asp-for="SdtKhachHangGiao" class="form-control" placeholder="Nhập số điện thoại" />
                     <span asp-validation-for="SdtKhachHangGiao" class="text-danger"></span>
                 </div>
-                <div class="span-full">
+                <div class="span-full" id="khoiDiaChiGiao">
                     <label class="form-label required">Địa chỉ giao</label>
                     <input asp-for="DiaChiGiaoHang" class="form-control" placeholder="Nhập địa chỉ giao" />
                     <span asp-validation-for="DiaChiGiaoHang" class="text-danger"></span>
@@ -80,10 +80,11 @@
         <div class="summary-card">
             <div class="summary-head"><i class="bi bi-receipt"></i>Tóm tắt đơn</div>
             <div class="summary-body">
-                <div>
-                    <label class="form-label">Mã đơn</label>
-                    <input class="form-control" value="Tự động sinh sau khi lưu" readonly />
-                </div>
+                <partial name="_TheMa" model="@(new QuanLyKhoWeb.Models.ViewModels.TheMaVm {
+                    Nhan = "Mã đơn",
+                    Icon = "bi-receipt",
+                    ChoSinh = true
+                })" />
                 <div>
                     <label asp-for="MaKhuyenMai" class="form-label"><i class="bi bi-ticket-perforated me-1"></i>Mã giảm giá</label>
                     <select asp-for="MaKhuyenMai" class="form-select">
@@ -107,7 +108,7 @@
         </div>
         <div class="summary-card">
             <div class="summary-body">
-                <div class="summary-note"><i class="bi bi-info-circle"></i><span>Đơn giao hàng sẽ tự tạo vận đơn. Tồn kho bị trừ ngay khi đơn được tạo.</span></div>
+                <div class="summary-note"><i class="bi bi-info-circle"></i><span>Đơn giao hàng sẽ tự tạo vận đơn. Tồn kho trừ ngay khi tạo. <b>Mã đơn</b> do hệ thống cấp khi lưu.</span></div>
             </div>
         </div>
     </aside>
@@ -203,6 +204,36 @@ window.xoaDong = i => {
   if (canhBao) canhBao.hidden = true;
   render();
 };
+// Nhận tại shop thì khách lấy hàng ở cửa hàng: ẩn ô địa chỉ giao, bỏ thuộc tính
+// required (ô đang ẩn mà còn required thì trình duyệt chặn submit và báo
+// "An invalid form control is not focusable") và xóa giá trị cũ để không gửi lên.
+// jQuery Validate mặc định bỏ qua ô :hidden nên khi ẩn đi là không còn bị chặn
+// bởi rule [Required] đã đăng ký lúc tải trang.
+// Server cũng bỏ kiểm tra địa chỉ khi hình thức là TAI_SHOP (DonHangController).
+(function () {
+  const sel = document.getElementById('HinhThucNhanHang');
+  const khoi = document.getElementById('khoiDiaChiGiao');
+  if (!sel || !khoi) return;
+  const inp = khoi.querySelector('input');
+  function apDung() {
+    const taiShop = sel.value === 'TAI_SHOP';
+    khoi.hidden = taiShop;
+    if (!inp) return;
+    if (taiShop) {
+      inp.value = '';
+      inp.removeAttribute('required');
+      inp.removeAttribute('aria-required');
+      inp.classList.remove('input-validation-error');
+      const loi = khoi.querySelector('.text-danger');
+      if (loi) loi.textContent = '';
+    } else {
+      inp.setAttribute('required', 'required');
+      inp.setAttribute('aria-required', 'true');
+    }
+  }
+  sel.addEventListener('change', apDung);
+  apDung();
+})();
 render();
 </script>
 }

@@ -80,6 +80,7 @@
                     <td class="num fw-semibold">@d.ThanhTien.ToString("N0") đ</td>
                     <td>
                         @if (d.TrangThai == "CANCELLED") { <span class="badge bg-secondary badge-dot">Đã hủy</span> }
+                        else if (d.TrangThai == "DA_TRA") { <span class="badge bg-danger badge-dot">@HienThiDonHang.DaHoanTien</span> }
                         else if (d.TrangThai == "COMPLETED") { <span class="badge bg-success badge-dot">Hoàn tất</span> }
                         else if (d.TrangThai == "CHO_XAC_NHAN") { <span class="badge bg-warning badge-dot">Chờ xác nhận</span> }
                         else { <span class="badge bg-info badge-dot">Đã xác nhận</span> }

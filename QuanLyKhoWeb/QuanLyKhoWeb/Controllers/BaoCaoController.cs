@@ -147,7 +147,7 @@ namespace QuanLyKhoWeb.Controllers
 
             if (thangChon is int t)
             {
-                vm.DonHangChiTiet = await LayDonHangTrongThangAsync(namChon, t);
+                vm.DonHangChiTiet = await LayDonHangTrongThangAsync(namChon, t, xem == "doanhthu" && !layChiTiet);
                 vm.PhieuNhapChiTiet = await LayPhieuNhapTrongThangAsync(namChon, t);
             }
             else if (layChiTiet && xem == "top")
@@ -225,8 +225,10 @@ namespace QuanLyKhoWeb.Controllers
                     TongDon = g.Count(),
                     HoanTat = g.Count(d => d.TrangThai == "COMPLETED"),
                     DaHuy = g.Count(d => d.TrangThai == "CANCELLED"),
-                    ChoXuLy = g.Count(d => d.TrangThai != "COMPLETED" && d.TrangThai != "CANCELLED"),
-                    GiaTri = g.Sum(d => d.ThanhTien)
+                    DaTra = g.Count(d => d.TrangThai == "DA_TRA"),
+                    ChoXuLy = g.Count(d => d.TrangThai != "COMPLETED" && d.TrangThai != "CANCELLED" && d.TrangThai != "DA_TRA"),
+                    // Đơn đã trả / đã hủy không còn giá trị: loại khỏi tổng để khớp doanh thu.
+                    GiaTri = g.Sum(d => d.TrangThai == "DA_TRA" || d.TrangThai == "CANCELLED" ? 0m : d.ThanhTien)
                 })
                 .ToListAsync();
 
@@ -239,7 +241,7 @@ namespace QuanLyKhoWeb.Controllers
                     list.Add(new ThangDonHangVm
                     {
                         Thang = m, TongDon = v.TongDon, HoanTat = v.HoanTat,
-                        DaHuy = v.DaHuy, ChoXuLy = v.ChoXuLy, GiaTri = v.GiaTri
+                        DaHuy = v.DaHuy, DaTra = v.DaTra, ChoXuLy = v.ChoXuLy, GiaTri = v.GiaTri
                     });
                 }
                 else
@@ -274,7 +276,7 @@ namespace QuanLyKhoWeb.Controllers
         }
 
         // ---------------------------------------------------------------- chi tiết tháng
-        private async Task<List<DonHangChiTietVm>> LayDonHangTrongThangAsync(int namChon, int? thang)
+        private async Task<List<DonHangChiTietVm>> LayDonHangTrongThangAsync(int namChon, int? thang, bool chiDonHoanTat = false)
         {
             var tu = new DateTime(namChon, thang ?? 1, 1);
             var den = thang.HasValue ? tu.AddMonths(1) : new DateTime(namChon + 1, 1, 1);
@@ -285,7 +287,8 @@ namespace QuanLyKhoWeb.Controllers
                     .ThenInclude(c => c.MaSkuNavigation)
                         .ThenInclude(s => s!.MaMauSanPhamNavigation)
                 .Include(d => d.MaNhanVienNavigation)
-                .Where(d => d.NgayDatHang >= tu && d.NgayDatHang < den)
+                .Where(d => d.NgayDatHang >= tu && d.NgayDatHang < den
+                     && (!chiDonHoanTat || d.TrangThai == "COMPLETED"))
                 .OrderBy(d => d.NgayDatHang)
                 .ToListAsync();
 
@@ -357,6 +360,7 @@ namespace QuanLyKhoWeb.Controllers
         {
             "COMPLETED" => "Hoàn tất",
             "CANCELLED" => "Đã hủy",
+            "DA_TRA" => HienThiDonHang.DaHoanTien,
             "CONFIRMED" => "Đã xác nhận",
             _ => "Chờ xử lý"
         };

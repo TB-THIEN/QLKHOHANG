@@ -3,12 +3,15 @@
     ViewData["Title"] = "Đơn hàng";
     ViewData["Subtitle"] = "Mã tự sinh, hủy có xác nhận";    var duocTao = QuanLyKhoWeb.Authorization.QuyenNguoiDung.SuaDonHang(User);
     var duocHuy = QuanLyKhoWeb.Authorization.QuyenNguoiDung.HuyDon(User);
+    var duocTra = QuanLyKhoWeb.Authorization.QuyenNguoiDung.TraHang(User);
     var hinhThuc = (ViewBag.HinhThuc as string) ?? "";
     int trang = ViewBag.Trang ?? 1;
     int totalPage = ViewBag.TotalPage ?? 1;
     int total = ViewBag.Total ?? Model.Count;
-    var coTheHuy = Model.Where(d => duocHuy && d.TrangThai != "CANCELLED" && d.TrangThai != "COMPLETED").ToList();
+    var coTheHuy = Model.Where(d => duocHuy && d.TrangThai != "CANCELLED" && d.TrangThai != "COMPLETED" && d.TrangThai != "DA_TRA").ToList();
     var coTheXacNhan = Model.Where(d => duocTao && d.TrangThai == "CHO_XAC_NHAN").ToList();
+    var lyDoKhongTheTra = duocTra ? Model.ToDictionary(d => d.MaDonHang, HienThiDonHang.LyDoKhongTheTra) : null;
+    var coTheTra = Model.Where(d => lyDoKhongTheTra != null && lyDoKhongTheTra[d.MaDonHang] == null).ToList();
 }
 <div class="page-header">
     <div>
@@ -88,6 +91,7 @@
                         <div class="cell-sub mt-1">@d.NgayDatHang?.ToString("dd/MM/yyyy HH:mm")</div>
                         <div class="mt-1">
                             @if (d.TrangThai == "CANCELLED") { <span class="badge bg-secondary badge-dot">Đã hủy</span> }
+                            else if (d.TrangThai == "DA_TRA") { <span class="badge bg-danger badge-dot">@HienThiDonHang.DaHoanTien</span> }
                             else if (d.TrangThai == "COMPLETED") { <span class="badge bg-success badge-dot">Hoàn tất</span> }
                             else if (d.TrangThai == "CHO_XAC_NHAN") { <span class="badge bg-warning badge-dot">Chờ xác nhận</span> }
                             else { <span class="badge bg-info badge-dot">Đã xác nhận</span> }
@@ -123,11 +127,19 @@
                             {
                                 <button class="btn btn-sm btn-outline-success" data-bs-toggle="modal" data-bs-target="#xn-@d.MaDonHang" title="Xác nhận đơn" aria-label="Xác nhận đơn @d.MaCodeDonHang"><i class="bi bi-check2-circle"></i></button>
                             }
-                            @if (duocHuy && d.TrangThai != "CANCELLED" && d.TrangThai != "COMPLETED")
+                            @if (duocHuy && d.TrangThai != "CANCELLED" && d.TrangThai != "COMPLETED" && d.TrangThai != "DA_TRA")
                             {
                                 <button class="btn btn-sm btn-outline-danger" data-bs-toggle="modal" data-bs-target="#huy-@d.MaDonHang" title="Hủy đơn" aria-label="Hủy đơn @d.MaCodeDonHang"><i class="bi bi-x-circle"></i></button>
                             }
+                            @if (coTheTra.Contains(d))
+                            {
+                                <button class="btn btn-sm btn-outline-warning" data-bs-toggle="modal" data-bs-target="#tra-@d.MaDonHang" title="Trả hàng" aria-label="Trả hàng @d.MaCodeDonHang"><i class="bi bi-arrow-return-left"></i></button>
+                            }
                         </div>
+                        @if (lyDoKhongTheTra?[d.MaDonHang] is string lyDo)
+                        {
+                            <div class="cell-sub mt-1">Không thể trả hàng: @lyDo</div>
+                        }
                     </td>
                 </tr>
             }
@@ -239,6 +251,47 @@
                 <div class="modal-footer">
                     <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Để sau</button>
                     <button type="submit" class="btn btn-success">Xác nhận đơn</button>
+                </div>
+            </form>
+        </div></div>
+    </div>
+}
+
+@* Cửa sổ xác nhận trả hàng: bắt buộc xem lại thông tin đơn trước khi hoàn tồn kho *@
+@foreach (var d in coTheTra)
+{
+    <div class="modal fade" id="tra-@d.MaDonHang" tabindex="-1" aria-labelledby="traTen-@d.MaDonHang" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title" id="traTen-@d.MaDonHang"><i class="bi bi-arrow-return-left"></i>Trả hàng đơn @d.MaCodeDonHang</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+            </div>
+            <form asp-action="TraHang" method="post">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="id" value="@d.MaDonHang" />
+                <div class="modal-body">
+                    <div class="confirm-record">
+                        <i class="bi bi-receipt"></i>
+                        <div>
+                            <div class="confirm-record__name">@d.MaCodeDonHang</div>
+                            <div class="confirm-record__meta">@d.NgayDatHang?.ToString("dd/MM/yyyy HH:mm") · @d.ThanhTien.ToString("N0") đ</div>
+                        </div>
+                    </div>
+                    <div class="detail-list mb-3">
+                        <div class="detail-row"><dt class="dl-label"><i class="bi bi-person"></i>Khách</dt><dd class="mb-0">@(d.TenKhachHangGiao ?? "—")</dd></div>
+                        <div class="detail-row"><dt class="dl-label"><i class="bi bi-truck"></i>Nhận hàng</dt><dd class="mb-0">@(d.HinhThucNhanHang == "GIAO_HANG" ? "Giao hàng" : "Tại shop")</dd></div>
+                        <div class="detail-row"><dt class="dl-label"><i class="bi bi-box-seam"></i>Số lượng</dt><dd class="mb-0">@d.ChiTietDonHangs.Sum(c => c.SoLuong)</dd></div>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label" for="lydo-@d.MaDonHang">Lý do trả hàng <span class="cell-sub">(không bắt buộc)</span></label>
+                        <textarea class="form-control" id="lydo-@d.MaDonHang" name="lyDoTra" rows="2"
+                                  placeholder="VD: khách đổi ý, hàng lỗi, giao nhầm…"></textarea>
+                    </div>
+                    <p class="mb-0 text-warning-emphasis">Đơn chuyển sang <b>Đã trả hàng</b>; toàn bộ số lượng sẽ được cộng lại vào tồn kho và đơn được ghi nhận là <b>đã hoàn tiền</b>. Không thể hoàn tác.</p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Để sau</button>
+                    <button type="submit" class="btn btn-warning"><i class="bi bi-arrow-return-left"></i>Xác nhận trả hàng</button>
                 </div>
             </form>
         </div></div>

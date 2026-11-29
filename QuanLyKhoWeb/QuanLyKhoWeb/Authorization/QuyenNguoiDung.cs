@@ -26,6 +26,12 @@ namespace QuanLyKhoWeb.Authorization
             return u?.FindFirst("GiaoHang")?.Value == "True";
         }
 
+        // Quyền giao hàng suy ra từ TÊN vai trò khi tạo nhân viên: chỉ đúng vai trò chuẩn
+        // "Nhân viên giao hàng" là tự động có quyền. Vai trò tự tạo khác vẫn bật/tắt
+        // được ở trang Chi tiết nhân viên (cờ giao_hang của vai trò).
+        public static bool LaVaiTroGiaoHangChuan(string? tenVaiTro)
+            => string.Equals((tenVaiTro ?? "").Trim(), NhanVienGiaoHang, StringComparison.OrdinalIgnoreCase);
+
         // Báo cáo: Quản lý + Nhân viên bán hàng (Nhân viên kho và giao hàng không có trang này)
         public static bool XemBaoCao(ClaimsPrincipal? u) => LaQuanLy(u) || LaNhanVienBanHang(u);
 
@@ -40,6 +46,9 @@ namespace QuanLyKhoWeb.Authorization
 
         // Hủy đơn: theo cột co_quyen_huy_don của vai trò (hiện chỉ Quản lý bật)
         public static bool HuyDon(ClaimsPrincipal? u) => u?.FindFirst("CoQuyenHuyDon")?.Value == "True";
+
+        // Trả hàng: Quản lý + Nhân viên bán hàng (chỉ đơn đã giao cho khách mới trả được)
+        public static bool TraHang(ClaimsPrincipal? u) => LaQuanLy(u) || LaNhanVienBanHang(u);
 
         // Vận chuyển: gán nhân viên giao / xóa vận đơn -> Quản lý + Nhân viên bán hàng
         public static bool SuaVanChuyen(ClaimsPrincipal? u) => LaQuanLy(u) || LaNhanVienBanHang(u);

@@ -50,6 +50,7 @@
                             <label asp-for="GiaTriDonToiThieu" class="form-label"></label>
                             <input asp-for="GiaTriDonToiThieu" type="text" inputmode="numeric" class="form-control money" />
                             <span class="form-hint">Đơn dưới mức này sẽ không áp dụng được.</span>
+                            <span asp-validation-for="GiaTriDonToiThieu" class="text-danger"></span>
                         </div>
                     </div>
                 </div>

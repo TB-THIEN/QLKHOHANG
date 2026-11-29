@@ -38,6 +38,7 @@ namespace QuanLyKhoWeb.Controllers
             var q = _context.DonHangs
                 .Include(d => d.ChiTietDonHangs).ThenInclude(ct => ct.MaSkuNavigation).ThenInclude(s => s.MaMauSanPhamNavigation)
                 .Include(d => d.MaNhanVienNavigation)
+                .Include(d => d.VanDon)
                 // Hủy = xóa hẳn, nhưng lọc thêm để dữ liệu cũ (nếu còn) không hiện ra.
                 .Where(d => d.TrangThai != "CANCELLED")
                 .AsQueryable();
@@ -175,6 +176,15 @@ namespace QuanLyKhoWeb.Controllers
             ViewBag.Skus = await _context.SanPhamSkus.Include(s => s.MaMauSanPhamNavigation).Where(s => s.SoLuong > 0).Take(100).ToListAsync();
             ViewBag.KhuyenMais = await _context.KhuyenMais.Where(k => k.TrangThaiHoatDong == true && k.NgayBatDau <= now && k.NgayKetThuc >= now).ToListAsync();
 
+            var hinhThuc = vm.HinhThucNhanHang == "GIAO_HANG" ? "GIAO_HANG" : "TAI_SHOP";
+            // Nhận tại shop: khách lấy hàng ở cửa hàng nên form ẩn ô địa chỉ giao.
+            // Bỏ luôn lỗi [Required] và giá trị cũ để không chặn lưu và không lưu địa chỉ thừa.
+            if (hinhThuc == "TAI_SHOP")
+            {
+                vm.DiaChiGiaoHang = null;
+                ModelState.Remove(nameof(vm.DiaChiGiaoHang));
+            }
+
             if (MaSkus == null || !MaSkus.Any())
             {
                 ModelState.AddModelError(string.Empty, "Vui lòng chọn ít nhất 1 sản phẩm.");
@@ -215,7 +225,7 @@ namespace QuanLyKhoWeb.Controllers
                 ModelState.AddModelError(nameof(vm.TenKhachHangGiao), "Vui lòng nhập tên khách hàng.");
             if (string.IsNullOrWhiteSpace(vm.SdtKhachHangGiao))
                 ModelState.AddModelError(nameof(vm.SdtKhachHangGiao), "Vui lòng nhập số điện thoại.");
-            if (string.IsNullOrWhiteSpace(vm.DiaChiGiaoHang))
+            if (string.IsNullOrWhiteSpace(vm.DiaChiGiaoHang) && hinhThuc == "GIAO_HANG")
                 ModelState.AddModelError(nameof(vm.DiaChiGiaoHang), "Vui lòng nhập địa chỉ.");
             if (!ModelState.IsValid) return View(vm);
 
@@ -239,7 +249,7 @@ namespace QuanLyKhoWeb.Controllers
                 {
                     TenKhachHang = ten,
                     SoDienThoai = sdt,
-                    DiaChi = vm.DiaChiGiaoHang!.Trim()
+                    DiaChi = hinhThuc == "GIAO_HANG" ? vm.DiaChiGiaoHang?.Trim() : null
                 };
                 _context.KhachHangs.Add(kh);
                 await _context.SaveChangesAsync();
@@ -247,7 +257,6 @@ namespace QuanLyKhoWeb.Controllers
             int maKhach = kh.MaKhachHang;
 
             var maNv = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
-            var hinhThuc = vm.HinhThucNhanHang == "GIAO_HANG" ? "GIAO_HANG" : "TAI_SHOP";
 
             var kq = await _donHangService.TaoDonHangAsync(maNv, maKhach,
                 vm.TenKhachHangGiao, vm.SdtKhachHangGiao, vm.DiaChiGiaoHang,
@@ -281,10 +290,33 @@ namespace QuanLyKhoWeb.Controllers
         [HttpPost, Authorize(Policy = "DuocHuyDon"), ValidateAntiForgeryToken]
         public async Task<IActionResult> Huy(int id, string? lyDoHuy)
         {
+            // Đơn đã trả hàng thì không hủy được nữa (tránh hoàn tồn kho hai lần).
+            var trangThai = await _context.DonHangs.Where(d => d.MaDonHang == id)
+                .Select(d => d.TrangThai).FirstOrDefaultAsync();
+            if (trangThai == "DA_TRA")
+            {
+                TempData["Loi"] = "Đơn đã trả hàng nên không thể hủy.";
+                return RedirectToAction(nameof(Index));
+            }
+
             var maNguoi = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
             var kq = await _donHangService.HuyDonHangAsync(id, maNguoi, lyDoHuy);
             if (kq.ThanhCong) TempData["ThongBao"] = kq.ThongBao;
             else TempData["Loi"] = kq.ThongBao;
+            return RedirectToAction(nameof(Index));
+        }
+
+        // Trả hàng: popup xác nhận ở View, gọi sp_TraHang (Quản lý + NV bán hàng).
+        // Chỉ đơn đã giao cho khách (Hoàn tất) mới có nút; đơn giao hàng còn vận đơn thì
+        // vận đơn phải đã xác nhận Đã giao. Trả xong: DA_TRA, tồn kho hoàn lại, UNPAID.
+        [HttpPost, Authorize(Policy = "DuocTraHang"), ValidateAntiForgeryToken]
+        public async Task<IActionResult> TraHang(int id, string? lyDoTra, string? tu)
+        {
+            var maNguoi = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+            var kq = await _donHangService.TraHangAsync(id, maNguoi, lyDoTra);
+            if (kq.ThanhCong) TempData["ThongBao"] = kq.ThongBao;
+            else TempData["Loi"] = kq.ThongBao;
+            if (tu == "chitiet") return RedirectToAction(nameof(Details), new { id });
             return RedirectToAction(nameof(Index));
         }
     }
