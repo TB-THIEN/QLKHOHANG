@@ -25,7 +25,7 @@
         @* Chỉ đơn đã xác nhận mới được in hóa đơn (đơn chờ xác nhận hoặc đã hủy thì không) *@
         @if (Model.TrangThai != "CHO_XAC_NHAN" && Model.TrangThai != "CANCELLED")
         {
-            <a asp-action="InHoaDon" asp-route-id="@Model.MaDonHang" target="_blank" class="btn btn-primary" title="In hóa đơn điện tử khổ A4"><i class="bi bi-printer"></i>In hóa đơn</a>
+            <a asp-action="InHoaDon" asp-route-id="@Model.MaDonHang" target="_blank" class="btn btn-primary" title="In hóa đơn khổ máy in cầm tay (58 mm)"><i class="bi bi-printer"></i>In hóa đơn</a>
         }
         @if (duocTao && Model.TrangThai == "CHO_XAC_NHAN")
         {
@@ -47,11 +47,7 @@
     </div>
 </div>
 
-@if (lyDoKhongTheTra is string lyDo)
-{
-    <p class="alert alert-warning">Không thể trả hàng: @lyDo</p>
-}
-
+@* Nút trả hàng chỉ hiện khi đơn đủ điều kiện; không hiển thị dòng giải thích trên trang. *@
 @if (coTheTra)
 {
     <div class="modal fade" id="tra-don" tabindex="-1" aria-labelledby="traDonTen" aria-hidden="true">

@@ -14,11 +14,16 @@ namespace QuanLyKhoWeb.Controllers
     {
         private readonly INguoiDungService _nguoiDungService;
         private readonly BaoVeDangNhap _baoVeDangNhap;
+        private readonly ILogger<AccountController> _nhatKy;
 
-        public AccountController(INguoiDungService nguoiDungService, BaoVeDangNhap baoVeDangNhap)
+        public AccountController(
+            INguoiDungService nguoiDungService,
+            BaoVeDangNhap baoVeDangNhap,
+            ILogger<AccountController> nhatKy)
         {
             _nguoiDungService = nguoiDungService;
             _baoVeDangNhap = baoVeDangNhap;
+            _nhatKy = nhatKy;
         }
 
         [HttpGet, AllowAnonymous]
@@ -193,7 +198,9 @@ namespace QuanLyKhoWeb.Controllers
             }
             catch (Exception ex)
             {
-                return Json(new { thanhCong = false, thongBao = "Không gửi được email: " + ex.Message });
+                // Lỗi SMTP là tiếng Anh và lộ cấu hình máy chủ: chỉ ghi log, không hiện ra UI.
+                _nhatKy.LogError(ex, "Không gửi được email mã xác nhận tới {Email}.", nd.Email);
+                return Json(new { thanhCong = false, thongBao = "Không gửi được email mã xác nhận. Vui lòng kiểm tra lại địa chỉ email hoặc thử lại sau." });
             }
 
             return Json(new { thanhCong = true, maDatLai = banGhi.MaDatLai, thongBao = $"Đã gửi mã về {nd.Email}." });

@@ -289,18 +289,8 @@ document.addEventListener('submit', function (e) {
 
 // jQuery Validate kiểm tra ô ngay khi rời ô (blur/change) và thấy "5.550.000"
 // (dấu chấm phân cách nghìn do formatMoneyInput chèn) nên báo "phải là số" dù
-// người dùng nhập đúng. Normalizer chỉ áp cho ô .money: bỏ dấu chấm phân cách
-// nghìn trước khi soát rule number/range, còn khi gửi form vẫn gửi chuỗi số
-// nguyên như cũ. Đăng ký sau khi load jquery.validate (script này nằm trong
-// _Layout, chạy sau jQuery) và trước khi unobtrusive parse form.
-if (window.jQuery && jQuery.validator) {
-  jQuery.validator.setDefaults({
-    normalizer: function (value) {
-      if (!value || !this.classList || !this.classList.contains('money')) return value;
-      return String(value).replace(/\./g, '');
-    }
-  });
-}
+// người dùng nhập đúng. Phần cấu hình normalizer + thông báo tiếng Việt nằm ở
+// wwwroot/js/kiem-tra-nhap-lieu.js vì phải nạp SAU jquery.validate.
 
 // Hộp gợi ý dùng chung (1 list duy nhất do web tự vẽ, đã bỏ datalist mặc định):
 // hỗ trợ chuột, phím lên/xuống + Enter, Esc, và dòng tạo mới (tùy chọn).

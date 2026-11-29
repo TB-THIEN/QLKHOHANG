@@ -32,11 +32,13 @@ namespace QuanLyKhoWeb.Services.Ai
     {
         private readonly HttpClient _http;
         private readonly AiCauHinh _cauHinh;
+        private readonly ILogger<GeminiClient> _nhatKy;
 
-        public GeminiClient(HttpClient http, IOptions<AiCauHinh> cauHinh)
+        public GeminiClient(HttpClient http, IOptions<AiCauHinh> cauHinh, ILogger<GeminiClient> nhatKy)
         {
             _http = http;
             _cauHinh = cauHinh.Value;
+            _nhatKy = nhatKy;
         }
 
         public async Task<KetQuaGoiModel> GoiAsync(
@@ -101,7 +103,9 @@ namespace QuanLyKhoWeb.Services.Ai
                 }
                 catch (HttpRequestException ex)
                 {
-                    return new KetQuaGoiModel { ThanhCong = false, Loi = "Không kết nối được tới dịch vụ AI: " + ex.Message };
+                    // Chi tiết kỹ thuật chỉ ghi log, không hiện câu tiếng Anh ra giao diện.
+                    _nhatKy.LogWarning(ex, "Không kết nối được tới dịch vụ AI.");
+                    return new KetQuaGoiModel { ThanhCong = false, Loi = "Không kết nối được tới dịch vụ AI. Kiểm tra kết nối mạng rồi thử lại." };
                 }
             }
 
@@ -157,24 +161,50 @@ namespace QuanLyKhoWeb.Services.Ai
             };
         }
 
-        private static string DocLoi(string json, HttpStatusCode status)
+        private string DocLoi(string json, HttpStatusCode status)
         {
+            string? thongBao = null;
+            string? maLoi = null;
+            string? lyDo = null;
             try
             {
                 var loi = JsonNode.Parse(json)?["error"];
-                var thongBao = loi?["message"]?.GetValue<string>();
-                var maLoi = loi?["status"]?.GetValue<string>();
-                if (maLoi == "RESOURCE_EXHAUSTED" || (int)status == 429)
-                    return "Đã hết hạn mức gọi AI. Vui lòng thử lại sau.";
-                if (maLoi == "UNAVAILABLE")
-                    return "Dịch vụ AI đang quá tải. Vui lòng thử lại sau ít phút.";
-                if (!string.IsNullOrWhiteSpace(thongBao))
-                    return $"Lỗi từ dịch vụ AI: {thongBao}";
+                thongBao = loi?["message"]?.GetValue<string>();
+                maLoi = loi?["status"]?.GetValue<string>();
+                if (loi?["details"] is JsonArray chiTiet)
+                {
+                    foreach (var ct in chiTiet)
+                    {
+                        var r = ct?["reason"]?.GetValue<string>();
+                        if (!string.IsNullOrWhiteSpace(r)) { lyDo = r; break; }
+                    }
+                }
             }
-            catch (JsonException) { /* rơi xuống thông báo mặc định bên dưới */ }
+            catch (JsonException) { /* nội dung lỗi không phải JSON */ }
+
+            // Thông báo gốc của Google là tiếng Anh: chỉ ghi log để tra cứu,
+            // còn người dùng luôn nhận câu tiếng Việt bên dưới.
+            _nhatKy.LogWarning("Dịch vụ AI trả lỗi {Status} ({MaLoi}/{LyDo}): {ThongBao}",
+                (int)status, maLoi, lyDo, thongBao);
+
+            if (maLoi == "RESOURCE_EXHAUSTED" || (int)status == 429)
+                return "Đã hết hạn mức gọi AI. Vui lòng thử lại sau.";
+            if (maLoi == "UNAVAILABLE" || lyDo == "OVERLOADED" || (int)status == 503)
+                return "Dịch vụ AI đang quá tải. Vui lòng thử lại sau ít phút.";
+            if (lyDo is "API_KEY_INVALID" or "API_KEY_EXPIRED" or "API_KEY_SERVICE_BLOCKED"
+                || maLoi is "UNAUTHENTICATED" or "PERMISSION_DENIED"
+                || (int)status is 401 or 403)
+                return "Khóa API của trợ lý AI không hợp lệ hoặc đã bị thu hồi. "
+                    + "Quản trị viên cần cập nhật lại khóa rồi khởi động lại ứng dụng.";
+            if (maLoi == "NOT_FOUND" || (int)status == 404)
+                return "Không tìm thấy mô hình AI đang cấu hình. Quản trị viên kiểm tra lại tên mô hình.";
+            if ((int)status == 400)
+                return "Yêu cầu gửi tới dịch vụ AI không hợp lệ. Vui lòng thử lại với câu hỏi ngắn gọn hơn.";
+            if ((int)status >= 500)
+                return "Dịch vụ AI đang gặp sự cố. Vui lòng thử lại sau ít phút.";
 
             // Không lộ chi tiết kỹ thuật ra UI, chỉ ghi mã trạng thái để dễ tra log.
-            return $"Dịch vụ AI trả về lỗi ({(int)status}). Vui lòng thử lại.";
+            return "Không gọi được dịch vụ AI. Vui lòng thử lại sau.";
         }
     }
 }

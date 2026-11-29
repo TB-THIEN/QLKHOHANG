@@ -195,7 +195,7 @@ document.getElementById('btnThemKho').onclick = async () => {
   const res = await fetch('/TonKho/QuetMa', { method: 'POST', body: form });
   const d = await res.json();
   if (d.thanhCong) { alert('Đã thêm vào kho. Tồn sau: ' + d.tonSau); location.reload(); }
-  else alert(d.thongBao || 'Lỗi');
+  else alert(d.thongBao || 'Không thêm được vào kho. Vui lòng thử lại.');
 };
 let quet = null;
 // Báo lỗi camera theo từng nguyên nhân để người dùng biết cách sửa
