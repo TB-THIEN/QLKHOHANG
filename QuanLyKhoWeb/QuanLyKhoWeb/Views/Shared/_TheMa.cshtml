@@ -1,0 +1,35 @@
+@model QuanLyKhoWeb.Models.ViewModels.TheMaVm
+@{
+    // Thẻ mã dùng chung: 1 kiểu khối mã duy nhất cho các trang tạo mới
+    // (đơn hàng / sản phẩm / khuyến mãi / nhà cung cấp / phiếu nhập).
+    // Mã đã biết -> hộp nét đứt chữ mono; mã sống -> các span[data-part] để JS cập nhật;
+    // chưa có mã -> câu "hệ thống cấp sau khi lưu" thay cho ô nhập chỉ-đọc cũ.
+    var phan = Model.Phan ?? Array.Empty<QuanLyKhoWeb.Models.ViewModels.PhanMa>();
+    var dauNoi = Model.DauNoi;
+}
+<div class="ma-the"@(Model.Id is null ? null : $" id=\"{Model.Id}\"")>
+    <span class="ma-the__nhan"><i class="bi @Model.Icon" aria-hidden="true"></i>@Model.Nhan</span>
+    @if (Model.ChoSinh)
+    {
+        <span class="ma-the__cho">Hệ thống cấp sau khi lưu</span>
+    }
+    else if (phan.Count > 0)
+    {
+        <span class="ma-the__ma" aria-live="polite">
+            @for (var i = 0; i < phan.Count; i++)
+            {
+                var p = phan[i];
+                var dau = i < phan.Count - 1 ? (dauNoi?.Invoke(i) ?? "-") : null;
+                <span data-part="@p.Khoa">@p.Chu</span>@if (dau != null) { <span class="dash">@dau</span> }
+            }
+        </span>
+    }
+    else
+    {
+        <span class="ma-the__ma">@Model.Ma</span>
+    }
+    @if (!string.IsNullOrWhiteSpace(Model.GhiChu))
+    {
+        <span class="ma-the__ghi-chu">@Model.GhiChu</span>
+    }
+</div>

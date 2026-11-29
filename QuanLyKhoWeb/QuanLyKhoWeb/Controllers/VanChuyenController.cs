@@ -46,9 +46,11 @@ namespace QuanLyKhoWeb.Controllers
                 .Include(v => v.MaNhanVienGiaoHangNavigation)
                 .AsQueryable();
 
-            // Chỉ hiện vận đơn của đơn đã xác nhận: đơn còn Chờ xác nhận hoặc đã hủy thì ẩn.
+            // Chỉ hiện vận đơn của đơn đã xác nhận: đơn còn Chờ xác nhận, đã hủy
+            // hoặc khách đã trả hàng thì ẩn.
             q = q.Where(v => v.MaDonHangNavigation.TrangThai != "CHO_XAC_NHAN"
-                && v.MaDonHangNavigation.TrangThai != "CANCELLED");
+                && v.MaDonHangNavigation.TrangThai != "CANCELLED"
+                && v.MaDonHangNavigation.TrangThai != "DA_TRA");
 
             if (!string.IsNullOrWhiteSpace(search))
                 q = q.Where(v => v.MaDonHangNavigation.MaCodeDonHang.Contains(search)

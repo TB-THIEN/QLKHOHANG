@@ -17,6 +17,7 @@ namespace QuanLyKhoWeb.Controllers
 
         private readonly DoAnQlkContext _context;
         private readonly IWebHostEnvironment _env;
+        private readonly QuanLyKhoWeb.Services.Interfaces.IThuongHieuService _thuongHieu;
 
         // Thư mục vật lý chứa logo (nằm trong wwwroot)
         private string ThuMucLogo => Path.Combine(ThuMucWeb, "images", "logo");
@@ -40,10 +41,12 @@ namespace QuanLyKhoWeb.Controllers
             }
         }
 
-        public CauHinhCuaHangController(DoAnQlkContext context, IWebHostEnvironment env)
+        public CauHinhCuaHangController(DoAnQlkContext context, IWebHostEnvironment env,
+            QuanLyKhoWeb.Services.Interfaces.IThuongHieuService thuongHieu)
         {
             _context = context;
             _env = env;
+            _thuongHieu = thuongHieu;
         }
 
         [HttpGet]
@@ -134,6 +137,9 @@ namespace QuanLyKhoWeb.Controllers
             // Logo cũ đã bị thay/bỏ thì xóa file trên đĩa
             if (!string.IsNullOrEmpty(logoCu) && logoCu != vm.DuongDanLogo)
                 XoaFileLogo(logoCu);
+
+            // Sidebar / trang đăng nhập đọc qua cache -> xóa để thấy tên + logo mới ngay.
+            _thuongHieu.LamMoi();
 
             TempData["ThongBao"] = "Đã lưu cấu hình cửa hàng.";
             return RedirectToAction(nameof(Edit));

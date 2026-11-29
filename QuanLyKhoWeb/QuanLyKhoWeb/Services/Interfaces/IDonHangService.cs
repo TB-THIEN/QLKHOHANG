@@ -16,6 +16,10 @@
         // giao hàng -> Đã xác nhận (chờ giao, giao xong trigger tự hoàn tất).
         Task<(bool ThanhCong, string ThongBao)> XacNhanDonHangAsync(int maDonHang);
 
+        // Trả hàng: chỉ đơn đã giao cho khách (COMPLETED). SP kiểm tra quyền +
+        // (với đơn giao hàng) vận đơn phải đã được xác nhận Đã giao; hoàn tồn kho.
+        Task<(bool ThanhCong, string ThongBao)> TraHangAsync(int maDonHang, int maNguoiThucHien, string? lyDoTra);
+
         // Khớp đúng chữ ký sp_TaoDonHang mới nhất: tên/SĐT/địa chỉ khách được SP lưu
         // trực tiếp vào đơn (ten_khach_hang_giao/sdt_khach_hang_giao/dia_chi_giao_hang);
         // tiền giảm giá do SP tự tính theo mã khuyến mãi, không truyền từ client.

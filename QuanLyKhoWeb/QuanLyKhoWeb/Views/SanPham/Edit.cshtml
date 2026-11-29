@@ -139,7 +139,12 @@
         <div class="summary-card">
             <div class="summary-head"><i class="bi bi-upc-scan"></i>Mã SKU</div>
             <div class="summary-body">
-                <div class="sku-preview">@Model.MaCodeSku</div>
+                <partial name="_TheMa" model="@(new QuanLyKhoWeb.Models.ViewModels.TheMaVm {
+                    Nhan = "Mã SKU",
+                    Icon = "bi-upc-scan",
+                    Ma = Model.MaCodeSku,
+                    GhiChu = "Mã không đổi khi sửa tên, danh mục, chất liệu hay màu sắc."
+                })" />
                 <div class="summary-row"><dt>Lô hàng</dt><dd>@(string.IsNullOrEmpty(Model.LoHang) ? "—" : Model.LoHang)</dd></div>
                 <div class="summary-row"><dt>Tồn hiện tại</dt><dd>@Model.SoLuong</dd></div>
             </div>

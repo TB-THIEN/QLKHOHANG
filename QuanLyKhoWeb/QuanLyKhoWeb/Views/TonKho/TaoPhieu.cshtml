@@ -35,10 +35,11 @@
         <div class="summary-card">
             <div class="summary-head"><i class="bi bi-receipt"></i>Thông tin phiếu</div>
             <div class="summary-body">
-                <div>
-                    <label class="form-label">Mã phiếu</label>
-                    <input class="form-control" value="Tự động sinh sau khi lưu" readonly />
-                </div>
+                <partial name="_TheMa" model="@(new QuanLyKhoWeb.Models.ViewModels.TheMaVm {
+                    Nhan = "Mã phiếu",
+                    Icon = "bi-receipt",
+                    ChoSinh = true
+                })" />
                 <div>
                     <label class="form-label required">Nhà cung cấp</label>
                     @if (nccs.Count == 0)

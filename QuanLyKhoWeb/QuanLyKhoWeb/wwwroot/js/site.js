@@ -287,6 +287,21 @@ document.addEventListener('submit', function (e) {
   }, 0);
 }, true);
 
+// jQuery Validate kiểm tra ô ngay khi rời ô (blur/change) và thấy "5.550.000"
+// (dấu chấm phân cách nghìn do formatMoneyInput chèn) nên báo "phải là số" dù
+// người dùng nhập đúng. Normalizer chỉ áp cho ô .money: bỏ dấu chấm phân cách
+// nghìn trước khi soát rule number/range, còn khi gửi form vẫn gửi chuỗi số
+// nguyên như cũ. Đăng ký sau khi load jquery.validate (script này nằm trong
+// _Layout, chạy sau jQuery) và trước khi unobtrusive parse form.
+if (window.jQuery && jQuery.validator) {
+  jQuery.validator.setDefaults({
+    normalizer: function (value) {
+      if (!value || !this.classList || !this.classList.contains('money')) return value;
+      return String(value).replace(/\./g, '');
+    }
+  });
+}
+
 // Hộp gợi ý dùng chung (1 list duy nhất do web tự vẽ, đã bỏ datalist mặc định):
 // hỗ trợ chuột, phím lên/xuống + Enter, Esc, và dòng tạo mới (tùy chọn).
 // cfg: { url(term), icon, allowCreate, createText(term), excludeExact[], showOnFocus }
@@ -301,6 +316,12 @@ window.setupAutocomplete = function (txtId, boxId, cfg) {
   var items = [], activeIdx = -1;
 
   function close() { box.style.display = 'none'; box.innerHTML = ''; items = []; activeIdx = -1; }
+  // Chọn từ danh sách gợi ý chỉ gán value nên không phát sinh 'change'; báo cho
+  // trang biết để đồng bộ các ô phụ thuộc (VD cờ "Được nhận vận đơn" theo vai trò).
+  function baoDaChon(giaTri) {
+    try { txt.dispatchEvent(new CustomEvent('chon-goi-y', { bubbles: true, detail: { giaTri: giaTri } })); }
+    catch (e) { /* trình duyệt cũ: bỏ qua */ }
+  }
   function paintActive() {
     items.forEach(function (b, i) { b.classList.toggle('active', i === activeIdx); });
   }
@@ -322,8 +343,10 @@ window.setupAutocomplete = function (txtId, boxId, cfg) {
       b.type = 'button'; b.className = 'role-suggest-item';
       b.innerHTML = '<i class="bi ' + icon + '"></i><span></span>';
       b.querySelector('span').textContent = x;
-      b.addEventListener('mousedown', (ev) => { ev.preventDefault(); txt.value = x; close(); });
-      b.addEventListener('click', () => { txt.value = x; close(); txt.focus(); });
+      // Chuột: mousedown chạy trước, đóng hộp và gỡ nút khỏi DOM nên phải báo ngay tại đây.
+      // Bàn phím (Enter): chỉ có click nên vẫn phải báo ở click.
+      b.addEventListener('mousedown', (ev) => { ev.preventDefault(); txt.value = x; close(); baoDaChon(x); });
+      b.addEventListener('click', () => { txt.value = x; close(); txt.focus(); baoDaChon(x); });
       box.appendChild(b); items.push(b);
     });
     // Dòng tạo mới khi tên gõ chưa có sẵn (trừ các giá trị bị ẩn). Khi focus ô trống thì không hiện dòng này.

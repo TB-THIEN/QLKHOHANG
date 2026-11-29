@@ -24,38 +24,34 @@
                 <div class="form-block">
                     <h6 class="section-title"><i class="bi bi-key"></i>Tài khoản đăng nhập</h6>
                     <div class="form-grid">
-                        <div>
+                        <div class="span-2">
                             <label asp-for="HoTen" class="form-label required"></label>
                             <input asp-for="HoTen" class="form-control" id="hoTen" placeholder="VD: Nguyễn Văn A" pattern="[^0-9]*" title="Họ tên không được chứa số" />
                             <span asp-validation-for="HoTen" class="text-danger"></span>
                         </div>
-                        <div>
-                            <div class="d-flex justify-content-between align-items-center gap-2">
-                                <label asp-for="TenVaiTro" class="form-label required mb-1"></label>
-                                <div class="form-check mb-1" title="Chỉ bật khi vai trò này thực sự đi giao hàng">
-                                    <input asp-for="GiaoHang" class="form-check-input" />
-                                    <label asp-for="GiaoHang" class="form-check-label small">Được nhận vận đơn</label>
-                                </div>
+                        <!-- Tên đăng nhập và Mật khẩu luôn nằm cạnh nhau -->
+                        <div class="span-full form-hang">
+                            <div>
+                                <label asp-for="TenDangNhap" class="form-label required"></label>
+                                <input asp-for="TenDangNhap" class="form-control" id="txtTenDn" placeholder="VD: nguyenvana" />
+                                <div id="canhBaoTrung" class="text-danger small mt-1" style="display:none">Tên đăng nhập đã tồn tại.</div>
+                                <span asp-validation-for="TenDangNhap" class="text-danger"></span>
                             </div>
+                            <div>
+                                <label asp-for="MatKhau" class="form-label required"></label>
+                                <input asp-for="MatKhau" class="form-control" placeholder="Tối thiểu 6 ký tự" />
+                                <span class="form-hint">Nhân viên phải đổi mật khẩu ở lần đăng nhập đầu.</span>
+                                <span asp-validation-for="MatKhau" class="text-danger"></span>
+                            </div>
+                        </div>
+                        <div>
+                            <label asp-for="TenVaiTro" class="form-label required"></label>
                             <div class="position-relative">
                                 <input asp-for="TenVaiTro" id="txtVaiTro" class="form-control" autocomplete="off"
                                        placeholder="Chọn hoặc gõ vai trò…" aria-expanded="false" aria-controls="goiYVaiTro" />
                                 <div id="goiYVaiTro" class="role-suggest-box" role="listbox"></div>
                             </div>
-                            <span class="form-hint">Bấm để xem vai trò có sẵn. Gõ tên mới để tự tạo, trừ vai trò Quản lý. Cờ "Được nhận vận đơn" gắn với vai trò nên bật/tắt sẽ áp cho mọi nhân viên cùng vai trò.</span>
                             <span asp-validation-for="TenVaiTro" class="text-danger"></span>
-                        </div>
-                        <div>
-                            <label asp-for="TenDangNhap" class="form-label required"></label>
-                            <input asp-for="TenDangNhap" class="form-control" id="txtTenDn" placeholder="VD: nguyenvana" />
-                            <div id="canhBaoTrung" class="text-danger small mt-1" style="display:none">Tên đăng nhập đã tồn tại.</div>
-                            <span asp-validation-for="TenDangNhap" class="text-danger"></span>
-                        </div>
-                        <div>
-                            <label asp-for="MatKhau" class="form-label required"></label>
-                            <input asp-for="MatKhau" class="form-control" placeholder="Tối thiểu 6 ký tự" />
-                            <span class="form-hint">Nhân viên phải đổi mật khẩu ở lần đăng nhập đầu.</span>
-                            <span asp-validation-for="MatKhau" class="text-danger"></span>
                         </div>
                         <div>
                             <label asp-for="TrangThaiHoatDong" class="form-label">Trạng thái</label>
@@ -85,11 +81,6 @@
                             <span asp-validation-for="Cccd" class="text-danger"></span>
                         </div>
                         <div>
-                            <label asp-for="AnhThe" class="form-label"></label>
-                            <input asp-for="AnhThe" class="form-control" accept="image/*" />
-                            <span asp-validation-for="AnhThe" class="text-danger"></span>
-                        </div>
-                        <div>
                             <label asp-for="StkNganHang" class="form-label"></label>
                             <input asp-for="StkNganHang" class="form-control" placeholder="VD: 0123456789" />
                         </div>
@@ -110,6 +101,20 @@
                             <select asp-for="GioiTinh" class="form-select"><option value="">Chọn</option><option>Nam</option><option>Nữ</option><option>Khác</option></select>
                         </div>
                     </div>
+                </div>
+
+                <div class="form-block">
+                    <h6 class="section-title"><i class="bi bi-image"></i>Ảnh thẻ <span class="text-muted" style="font-weight:400">— không bắt buộc</span></h6>
+                    <div class="anh-luoi anh-luoi--logo" id="anhTheLuoi"
+                         data-anh-mot="fileAnhThe" data-nhan="Ảnh thẻ">
+                        <button type="button" class="anh-o anh-o--them" aria-label="Thêm ảnh thẻ">
+                            <i class="bi bi-plus-lg" aria-hidden="true"></i>
+                            <span>Thêm ảnh</span>
+                        </button>
+                    </div>
+                    <input type="file" name="AnhThe" id="fileAnhThe" class="d-none" accept="image/*" />
+                    <span class="form-hint">Chọn 1 ảnh thẻ 3x4, tối đa 5 MB (JPG/PNG). Bấm dấu × để bỏ ảnh.</span>
+                    <span asp-validation-for="AnhThe" class="text-danger"></span>
                 </div>
             </div>
         </div>
@@ -146,6 +151,7 @@
 
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
+    <script src="~/js/anh-mot.js" asp-append-version="true"></script>
     <script>
         document.getElementById('txtTenDn').addEventListener('blur', async (e) => {
             const v = e.target.value;
@@ -162,6 +168,7 @@
                 txt.value = txt.value.trim();
             });
         })();
+        // Tóm tắt tài khoản bên phải
         (function () {
             const hoTen = document.getElementById('hoTen'), dn = document.getElementById('txtTenDn'),
                   vaiTro = document.getElementById('txtVaiTro'), tt = document.getElementById('ttNv');

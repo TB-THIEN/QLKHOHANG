@@ -278,6 +278,7 @@ namespace QuanLyKhoWeb.Controllers
             "CONFIRMED" => "Đã xác nhận",
             "CHO_XAC_NHAN" => "Chờ xác nhận",
             "CANCELLED" => "Đã hủy",
+            "DA_TRA" => HienThiDonHang.DaHoanTien,
             _ => trangThai ?? ""
         };
 

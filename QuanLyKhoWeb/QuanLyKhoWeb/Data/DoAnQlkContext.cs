@@ -233,6 +233,7 @@ public partial class DoAnQlkContext : DbContext
             {
                 tb.HasTrigger("trg_donhang_capnhat_thanhtien");
                 tb.HasTrigger("trg_donhang_hoan_ton_khi_huy");
+                tb.HasTrigger("trg_donhang_hoan_ton_khi_tra");
                 tb.HasTrigger("trg_donhang_kiemtra_khuyenmai");
             });
 
@@ -274,6 +275,8 @@ public partial class DoAnQlkContext : DbContext
                 .HasDefaultValueSql("(getdate())")
                 .HasColumnName("ngay_dat_hang");
             entity.Property(e => e.NgayHuy).HasColumnName("ngay_huy");
+            entity.Property(e => e.NgayTra).HasColumnName("ngay_tra");
+            entity.Property(e => e.LyDoTra).HasColumnName("ly_do_tra");
             entity.Property(e => e.NgayTao)
                 .HasDefaultValueSql("(getdate())", "DF_donhang_ngaytao40")
                 .HasColumnName("ngay_tao");

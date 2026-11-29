@@ -326,7 +326,8 @@ namespace QuanLyKhoWeb.Controllers
                 StkNganHang = vm.StkNganHang,
                 ChiNhanhNganHang = vm.ChiNhanhNganHang,
                 TrangThaiHoatDong = vm.TrangThaiHoatDong,
-                GiaoHang = vm.GiaoHang
+                // Quyền giao hàng giờ suy ra từ tên vai trò (form Thêm không còn ô tick).
+                GiaoHang = QuanLyKhoWeb.Authorization.QuyenNguoiDung.LaVaiTroGiaoHangChuan(vm.TenVaiTro)
             });
 
             if (!ketQua.ThanhCong)
@@ -338,22 +339,38 @@ namespace QuanLyKhoWeb.Controllers
                 return View(vm);
             }
 
-            // Cờ giao hàng nằm trên VAI TRÒ: SP chỉ dùng @giao_hang khi tạo vai trò mới.
-            // Nếu quản lý chọn vai trò đã có thì phải cập nhật chính vai trò đó,
-            // nếu không tick/bỏ tick ở form này sẽ bị bỏ qua trong im lặng.
-            if (ketQua.MaNguoiDung is int maMoi)
+            // Quyền nhận vận đơn suy ra từ TÊN vai trò (đã bỏ ô tick ở form Thêm nhân viên):
+            // vai trò "Nhân viên giao hàng" luôn phải có cờ giao_hang = 1, nếu không nhân viên
+            // vừa tạo sẽ không xuất hiện ở dropdown gán vận đơn. Các vai trò khác giữ nguyên
+            // cờ hiện có; muốn đổi thì dùng ô ở trang Chi tiết nhân viên.
+            if (ketQua.MaNguoiDung is int maMoi
+                && QuanLyKhoWeb.Authorization.QuyenNguoiDung.LaVaiTroGiaoHangChuan(vm.TenVaiTro))
             {
                 var vaiTroCuaNv = await _context.NguoiDungs
                     .Where(n => n.MaNguoiDung == maMoi)
                     .Select(n => new { n.MaVaiTroNavigation!.MaVaiTro, n.MaVaiTroNavigation.GiaoHang })
                     .FirstOrDefaultAsync();
-                if (vaiTroCuaNv != null && (vaiTroCuaNv.GiaoHang == true) != vm.GiaoHang)
+                if (vaiTroCuaNv != null && vaiTroCuaNv.GiaoHang != true)
                 {
                     using var conn = (SqlConnection)_factory.CreateConnection();
                     await conn.OpenAsync();
                     await conn.ExecuteAsync(
-                        "UPDATE vai_tro SET giao_hang = @giao_hang WHERE ma_vai_tro = @ma_vai_tro",
-                        new { giao_hang = vm.GiaoHang, ma_vai_tro = vaiTroCuaNv.MaVaiTro });
+                        "UPDATE vai_tro SET giao_hang = 1 WHERE ma_vai_tro = @ma_vai_tro",
+                        new { ma_vai_tro = vaiTroCuaNv.MaVaiTro });
+                    // Ghi nhật ký: cờ giao hàng là quyền của vai trò, đổi quyền phải có dấu vết.
+                    var maThucHien = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+                    await conn.ExecuteAsync(
+                        @"INSERT INTO nhat_ky_thay_doi_nguoi_dung
+                              (ma_nguoi_dung, ma_nguoi_thuc_hien, ten_truong, gia_tri_cu, gia_tri_moi)
+                          VALUES (@ma_nguoi_dung, @ma_nguoi_thuc_hien, N'giao_hang',
+                                  CONVERT(NVARCHAR(255), @gia_tri_cu), CONVERT(NVARCHAR(255), @gia_tri_moi));",
+                        new
+                        {
+                            ma_nguoi_dung = maMoi,
+                            ma_nguoi_thuc_hien = maThucHien,
+                            gia_tri_cu = false,
+                            gia_tri_moi = true
+                        });
                 }
             }
 
@@ -376,6 +393,21 @@ namespace QuanLyKhoWeb.Controllers
             }
             var list = await q.OrderBy(v => v.TenVaiTro).Select(v => v.TenVaiTro).Take(50).ToListAsync();
             return Json(list);
+        }
+
+        // Đã bỏ ô "Được nhận vận đơn" ở trang Thêm nhân viên (quyền suy ra từ tên vai trò)
+        // nên API này không còn dùng. Giữ endpoint trả kết quả trung tính để không vỡ
+        // client cũ đang gọi (nếu có) thay vì 404.
+        [Authorize(Policy = "ChiQuanLy")]
+        public async Task<IActionResult> CoGiaoHang(string? tenVaiTro)
+        {
+            tenVaiTro = (tenVaiTro ?? string.Empty).Trim();
+            if (tenVaiTro.Length == 0) return Json(new { tonTai = false, giaoHang = false });
+            var vt = await _context.VaiTros
+                .Where(v => v.TenVaiTro == tenVaiTro)
+                .Select(v => new { v.GiaoHang })
+                .FirstOrDefaultAsync();
+            return Json(new { tonTai = vt != null, giaoHang = vt?.GiaoHang == true });
         }
 
         // API kiểm tra trùng tên đăng nhập (dùng cho cảnh báo realtime)

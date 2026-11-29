@@ -69,7 +69,14 @@
             </div>
             <div class="col-md-6">
                 <label asp-for="AnhTheMoi" class="form-label"></label>
-                <input asp-for="AnhTheMoi" class="form-control" accept="image/*" />
+                <div class="anh-luoi anh-luoi--logo" id="anhTheCaNhanLuoi"
+                     data-anh-mot="fileAnhTheCaNhan" data-anh-cu="@Model.AnhTheHienTai" data-nhan="Ảnh thẻ">
+                    <button type="button" class="anh-o anh-o--them" aria-label="Đổi ảnh thẻ">
+                        <i class="bi bi-plus-lg" aria-hidden="true"></i>
+                        <span>Đổi ảnh</span>
+                    </button>
+                </div>
+                <input type="file" name="AnhTheMoi" id="fileAnhTheCaNhan" class="d-none" accept="image/*" />
                 <span class="form-hint">Không chọn ảnh mới thì giữ ảnh hiện tại.</span>
                 <span asp-validation-for="AnhTheMoi" class="text-danger"></span>
             </div>
@@ -89,3 +96,8 @@
         </div>
     </form>
 </div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script src="~/js/anh-mot.js" asp-append-version="true"></script>
+}

@@ -169,8 +169,9 @@ CREATE TABLE don_hang (
     -- Bỏ trạng thái DRAFT (đơn luôn tạo thẳng CONFIRMED).
     trang_thai VARCHAR(20) DEFAULT 'CONFIRMED'
         -- CHO_XAC_NHAN: vừa tạo, chờ bấm Xác nhận; CONFIRMED: đơn giao hàng đã xác nhận, chờ giao;
-        -- COMPLETED: hoàn tất (đã thu tiền); CANCELLED: đã hủy.
-        CHECK (trang_thai IN ('CHO_XAC_NHAN', 'CONFIRMED', 'COMPLETED', 'CANCELLED')),
+        -- COMPLETED: hoàn tất (đã thu tiền); CANCELLED: đã hủy;
+        -- DA_TRA: khách đã trả hàng (đơn hoàn tất được trả lại, tồn kho hoàn về).
+        CHECK (trang_thai IN ('CHO_XAC_NHAN', 'CONFIRMED', 'COMPLETED', 'CANCELLED', 'DA_TRA')),
     trang_thai_thanh_toan VARCHAR(20) DEFAULT 'UNPAID'
         CHECK (trang_thai_thanh_toan IN ('UNPAID', 'PAID')), -- Đã thanh toán hay chưa (chỉ hủy được khi UNPAID)
     hinh_thuc_nhan_hang VARCHAR(20) NOT NULL DEFAULT 'TAI_SHOP'
@@ -182,6 +183,8 @@ CREATE TABLE don_hang (
     ghi_chu NVARCHAR(MAX),                                 -- Ghi chú đơn hàng
     ngay_huy DATETIME NULL,                                -- Thời điểm hủy đơn (nếu có)
     ly_do_huy NVARCHAR(MAX) NULL,                          -- Lý do hủy đơn (nếu có)
+    ngay_tra DATETIME2 NULL,                               -- Thời điểm khách trả hàng (nếu có)
+    ly_do_tra NVARCHAR(MAX) NULL,                          -- Lý do trả hàng (nếu có)
     ngay_tao DATETIME DEFAULT GETDATE(),                   -- Ngày tạo bản ghi
     ngay_cap_nhat DATETIME DEFAULT GETDATE(),              -- Ngày cập nhật gần nhất
     CONSTRAINT FK_donhang_nguoidung FOREIGN KEY (ma_nhan_vien) REFERENCES nguoi_dung(ma_nguoi_dung) ON DELETE SET NULL,
@@ -546,7 +549,7 @@ GO
 UPDATE km
 SET so_lan_da_dung = (
     SELECT COUNT(*) FROM don_hang dh
-    WHERE dh.ma_khuyen_mai = km.ma_khuyen_mai AND dh.trang_thai <> 'CANCELLED'
+    WHERE dh.ma_khuyen_mai = km.ma_khuyen_mai AND dh.trang_thai NOT IN ('CANCELLED', 'DA_TRA')
 )
 FROM khuyen_mai km;
 GO
@@ -701,7 +704,7 @@ CREATE TABLE nhat_ky_ton_kho (
     ma_nhat_ky BIGINT IDENTITY(1,1) PRIMARY KEY,
     ma_sku INT NOT NULL,
     loai_bien_dong VARCHAR(20) NOT NULL
-        CHECK (loai_bien_dong IN ('QUET_MA', 'BAN_HANG', 'HUY_DON', 'NHAP_KHO', 'CHUYEN_KE', 'DIEU_CHINH_TAY')),
+        CHECK (loai_bien_dong IN ('QUET_MA', 'BAN_HANG', 'HUY_DON', 'TRA_HANG', 'NHAP_KHO', 'CHUYEN_KE', 'DIEU_CHINH_TAY')),
     so_luong_thay_doi INT NOT NULL,            -- dương = tăng, âm = giảm
     ma_nguoi_thuc_hien INT NULL,                -- NULL = không xác định được người thao tác (vd xóa dòng đơn trực tiếp)
     ma_don_hang INT NULL,
@@ -733,35 +736,30 @@ BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
-    DECLARE @trang_thai VARCHAR(20), @trang_thai_tt VARCHAR(20);
-    SELECT @trang_thai = trang_thai, @trang_thai_tt = trang_thai_thanh_toan
-    FROM don_hang WHERE ma_don_hang = @ma_don_hang;
-
-    IF @trang_thai IS NULL
-    BEGIN
-        RAISERROR (N'Không tìm thấy đơn hàng.', 16, 1);
-        RETURN;
-    END
-
-    IF NOT EXISTS (
-        SELECT 1 FROM nguoi_dung nd
-        INNER JOIN vai_tro vt ON vt.ma_vai_tro = nd.ma_vai_tro
-        WHERE nd.ma_nguoi_dung = @ma_nguoi_thuc_hien
-          AND vt.ten_vai_tro IN (N'Quản lý', N'Nhân viên kho', N'Nhân viên bán hàng')
-    )
-    BEGIN
-        RAISERROR (N'Chỉ quản lý, nhân viên kho và nhân viên bán hàng mới có quyền hủy đơn hàng.', 16, 1);
-        RETURN;
-    END
-
-    IF @trang_thai_tt = 'PAID'
-    BEGIN
-        RAISERROR (N'Đơn hàng đã thanh toán, không thể hủy.', 16, 1);
-        RETURN;
-    END
-
     BEGIN TRY
         BEGIN TRANSACTION;
+
+        -- Khóa đơn trước khi kiểm tra trạng thái để tuần tự hóa trả / hủy.
+        DECLARE @trang_thai VARCHAR(20), @trang_thai_tt VARCHAR(20);
+        SELECT @trang_thai = trang_thai, @trang_thai_tt = trang_thai_thanh_toan
+        FROM don_hang WITH (UPDLOCK, HOLDLOCK) WHERE ma_don_hang = @ma_don_hang;
+
+        IF @trang_thai IS NULL
+            THROW 50000, N'Không tìm thấy đơn hàng.', 1;
+
+        IF NOT EXISTS (
+            SELECT 1 FROM nguoi_dung nd
+            INNER JOIN vai_tro vt ON vt.ma_vai_tro = nd.ma_vai_tro
+            WHERE nd.ma_nguoi_dung = @ma_nguoi_thuc_hien
+              AND vt.ten_vai_tro IN (N'Quản lý', N'Nhân viên kho', N'Nhân viên bán hàng')
+        )
+            THROW 50000, N'Chỉ quản lý, nhân viên kho và nhân viên bán hàng mới có quyền hủy đơn hàng.', 1;
+
+        IF @trang_thai_tt = 'PAID'
+            THROW 50000, N'Đơn hàng đã thanh toán, không thể hủy.', 1;
+
+        IF @trang_thai = 'DA_TRA'
+            THROW 50000, N'Đơn hàng đã trả hàng, không thể hủy.', 1;
 
         -- Bước 1: chuyển CANCELLED để hoàn tồn kho, hoàn kệ và lượt khuyến mãi (trigger).
         -- Nếu đơn vốn đã CANCELLED thì trigger không hoàn tồn lần nữa.
@@ -832,6 +830,79 @@ BEGIN
         SET trang_thai = 'COMPLETED',
             trang_thai_thanh_toan = 'PAID'
         WHERE ma_don_hang = @ma_don_hang;
+END;
+GO
+
+-- sp_TraHang: khách trả hàng cho đơn ĐÃ GIAO XONG (COMPLETED).
+--  - Nhận tại shop: đơn COMPLETED ngay khi bấm Xác nhận -> trả được luôn.
+--  - Giao hàng: chỉ trả được khi vận đơn đã được nhân viên giao hàng xác nhận Đã giao
+--    (vận đơn đó đã đẩy đơn sang COMPLETED).
+--  Chỉ Quản lý + Nhân viên bán hàng. Đơn chuyển DA_TRA, thanh toán trả về UNPAID
+--  (coi như đã hoàn tiền); trigger trg_donhang_hoan_ton_khi_tra hoàn tồn kho + ghi nhật ký.
+CREATE PROCEDURE sp_TraHang
+    @ma_don_hang INT,
+    @ma_nguoi_thuc_hien INT,
+    @ly_do_tra NVARCHAR(MAX) = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SET XACT_ABORT ON;
+
+    BEGIN TRY
+        BEGIN TRANSACTION;
+
+        -- Khóa đơn trước khi kiểm tra trạng thái để tuần tự hóa trả / hủy.
+        DECLARE @trang_thai VARCHAR(20), @hinh_thuc VARCHAR(20);
+        SELECT @trang_thai = trang_thai, @hinh_thuc = hinh_thuc_nhan_hang
+        FROM don_hang WITH (UPDLOCK, HOLDLOCK) WHERE ma_don_hang = @ma_don_hang;
+
+        IF @trang_thai IS NULL
+            THROW 50000, N'Không tìm thấy đơn hàng.', 1;
+
+        IF NOT EXISTS (
+            SELECT 1 FROM nguoi_dung nd
+            INNER JOIN vai_tro vt ON vt.ma_vai_tro = nd.ma_vai_tro
+            WHERE nd.ma_nguoi_dung = @ma_nguoi_thuc_hien
+              AND vt.ten_vai_tro IN (N'Quản lý', N'Nhân viên bán hàng')
+        )
+            THROW 50000, N'Chỉ quản lý và nhân viên bán hàng mới có quyền trả hàng.', 1;
+
+        IF @trang_thai = 'DA_TRA'
+            THROW 50000, N'Đơn hàng này đã được trả trước đó.', 1;
+
+        IF @trang_thai <> 'COMPLETED'
+            THROW 50000, N'Chỉ đơn đã giao cho khách (Hoàn tất) mới trả hàng được.', 1;
+
+        -- Đơn giao hàng: nếu còn vận đơn thì vận đơn đó phải đã được xác nhận Đã giao
+        -- (vận đơn đã xóa thì không còn gì để kiểm tra, tránh khóa cứng đơn cũ).
+        IF @hinh_thuc = 'GIAO_HANG'
+           AND EXISTS (
+               SELECT 1 FROM van_don
+               WHERE ma_don_hang = @ma_don_hang AND trang_thai <> 'DA_GIAO'
+           )
+            THROW 50000, N'Vận đơn chưa được xác nhận Đã giao nên chưa trả hàng được.', 1;
+
+        -- Chuyển DA_TRA: trigger hoàn tồn kho (kệ + khu) và trả lượt khuyến mãi.
+        UPDATE don_hang
+        SET trang_thai = 'DA_TRA',
+            trang_thai_thanh_toan = 'UNPAID',   -- coi như đã hoàn tiền cho khách
+            ngay_tra = GETDATE(),
+            ly_do_tra = @ly_do_tra
+        WHERE ma_don_hang = @ma_don_hang;
+
+        -- Nhật ký tồn kho: dòng TRA_HANG mang số dương, ghi đúng người thực hiện trả.
+        INSERT INTO nhat_ky_ton_kho (ma_sku, loai_bien_dong, so_luong_thay_doi, ma_nguoi_thuc_hien, ma_don_hang)
+        SELECT ct.ma_sku, 'TRA_HANG', SUM(ct.so_luong), @ma_nguoi_thuc_hien, @ma_don_hang
+        FROM chi_tiet_don_hang ct
+        WHERE ct.ma_don_hang = @ma_don_hang
+        GROUP BY ct.ma_sku;
+
+        COMMIT TRANSACTION;
+    END TRY
+    BEGIN CATCH
+        IF XACT_STATE() <> 0 ROLLBACK TRANSACTION;
+        THROW;
+    END CATCH
 END;
 GO
 
@@ -1282,7 +1353,7 @@ BEGIN
         SELECT d.ma_sku, SUM(d.so_luong) AS tong_so_luong
         FROM deleted d
         LEFT JOIN don_hang dh ON dh.ma_don_hang = d.ma_don_hang
-        WHERE dh.ma_don_hang IS NULL OR dh.trang_thai <> 'CANCELLED'
+        WHERE dh.ma_don_hang IS NULL OR dh.trang_thai NOT IN ('CANCELLED', 'DA_TRA')
         GROUP BY d.ma_sku
     ) g ON sp.ma_sku = g.ma_sku;
 
@@ -1294,7 +1365,7 @@ BEGIN
         SELECT DISTINCT d.ma_don_hang, d.ma_sku
         FROM deleted d
         LEFT JOIN don_hang dh ON dh.ma_don_hang = d.ma_don_hang
-        WHERE dh.ma_don_hang IS NULL OR dh.trang_thai <> 'CANCELLED'
+        WHERE dh.ma_don_hang IS NULL OR dh.trang_thai NOT IN ('CANCELLED', 'DA_TRA')
     ) x ON x.ma_don_hang = pb.ma_don_hang AND x.ma_sku = pb.ma_sku;
 
     DELETE pb
@@ -1303,7 +1374,7 @@ BEGIN
         SELECT DISTINCT d.ma_don_hang, d.ma_sku
         FROM deleted d
         LEFT JOIN don_hang dh ON dh.ma_don_hang = d.ma_don_hang
-        WHERE dh.ma_don_hang IS NULL OR dh.trang_thai <> 'CANCELLED'
+        WHERE dh.ma_don_hang IS NULL OR dh.trang_thai NOT IN ('CANCELLED', 'DA_TRA')
     ) x ON x.ma_don_hang = pb.ma_don_hang AND x.ma_sku = pb.ma_sku;
 
     -- Hoàn tồn khu đã trừ khi bán.
@@ -1315,7 +1386,7 @@ BEGIN
         SELECT DISTINCT d.ma_don_hang, d.ma_sku
         FROM deleted d
         LEFT JOIN don_hang dh ON dh.ma_don_hang = d.ma_don_hang
-        WHERE dh.ma_don_hang IS NULL OR dh.trang_thai <> 'CANCELLED'
+        WHERE dh.ma_don_hang IS NULL OR dh.trang_thai NOT IN ('CANCELLED', 'DA_TRA')
     ) x ON x.ma_don_hang = pb.ma_don_hang AND x.ma_sku = pb.ma_sku;
 
     DELETE pb
@@ -1324,7 +1395,7 @@ BEGIN
         SELECT DISTINCT d.ma_don_hang, d.ma_sku
         FROM deleted d
         LEFT JOIN don_hang dh ON dh.ma_don_hang = d.ma_don_hang
-        WHERE dh.ma_don_hang IS NULL OR dh.trang_thai <> 'CANCELLED'
+        WHERE dh.ma_don_hang IS NULL OR dh.trang_thai NOT IN ('CANCELLED', 'DA_TRA')
     ) x ON x.ma_don_hang = pb.ma_don_hang AND x.ma_sku = pb.ma_sku;
 
     -- Xóa dòng trực tiếp vẫn phải để lại vết trong sổ nhật ký tồn kho.
@@ -1332,7 +1403,7 @@ BEGIN
     SELECT d.ma_sku, 'HUY_DON', SUM(d.so_luong), dh.ma_nhan_vien, d.ma_don_hang
     FROM deleted d
     LEFT JOIN don_hang dh ON dh.ma_don_hang = d.ma_don_hang
-    WHERE dh.ma_don_hang IS NULL OR dh.trang_thai <> 'CANCELLED'
+    WHERE dh.ma_don_hang IS NULL OR dh.trang_thai NOT IN ('CANCELLED', 'DA_TRA')
     GROUP BY d.ma_sku, d.ma_don_hang, dh.ma_nhan_vien;
 END;
 GO
@@ -1344,63 +1415,190 @@ AFTER UPDATE
 AS
 BEGIN
     SET NOCOUNT ON;
+    IF NOT UPDATE(trang_thai) RETURN;
     IF TRIGGER_NESTLEVEL(OBJECT_ID('trg_donhang_hoan_ton_khi_huy')) > 1 RETURN;
 
-    IF EXISTS (
-        SELECT 1 FROM inserted i
-        INNER JOIN deleted d ON i.ma_don_hang = d.ma_don_hang
-        WHERE i.trang_thai = 'CANCELLED' AND d.trang_thai <> 'CANCELLED'
-    )
-    BEGIN
-        UPDATE sp
-        SET sp.so_luong = sp.so_luong + ct.so_luong,
-            sp.trang_thai_vong_doi = CASE WHEN sp.trang_thai_vong_doi = 'SOLD'
-                                           THEN 'READY' ELSE sp.trang_thai_vong_doi END
-        FROM san_pham_sku sp
-        INNER JOIN chi_tiet_don_hang ct ON ct.ma_sku = sp.ma_sku
-        INNER JOIN inserted i ON i.ma_don_hang = ct.ma_don_hang
-        INNER JOIN deleted d ON d.ma_don_hang = i.ma_don_hang
-        WHERE i.trang_thai = 'CANCELLED' AND d.trang_thai <> 'CANCELLED';
+    DECLARE @don TABLE (ma_don_hang INT PRIMARY KEY, ma_khuyen_mai INT NULL);
+    INSERT INTO @don (ma_don_hang, ma_khuyen_mai)
+    SELECT i.ma_don_hang, i.ma_khuyen_mai
+    FROM inserted i
+    INNER JOIN deleted d ON d.ma_don_hang = i.ma_don_hang
+    WHERE i.trang_thai = 'CANCELLED' AND d.trang_thai NOT IN ('CANCELLED', 'DA_TRA');
+    IF @@ROWCOUNT = 0 RETURN;
 
-        UPDATE tk
-        SET tk.so_luong = tk.so_luong + pb.so_luong
-        FROM ton_kho_ke_hang tk
-        INNER JOIN phan_bo_xuat_kho_theo_ke pb ON pb.ma_sku = tk.ma_sku AND pb.ma_ke_hang = tk.ma_ke_hang
-        INNER JOIN inserted i ON i.ma_don_hang = pb.ma_don_hang
-        INNER JOIN deleted d ON d.ma_don_hang = i.ma_don_hang
-        WHERE i.trang_thai = 'CANCELLED' AND d.trang_thai <> 'CANCELLED';
+    UPDATE sp
+    SET sp.so_luong = sp.so_luong + g.tong_so_luong,
+        sp.trang_thai_vong_doi = CASE WHEN sp.trang_thai_vong_doi = 'SOLD'
+                                       THEN 'READY' ELSE sp.trang_thai_vong_doi END
+    FROM san_pham_sku sp
+    INNER JOIN (
+        SELECT ct.ma_sku, SUM(ct.so_luong) AS tong_so_luong
+        FROM chi_tiet_don_hang ct
+        INNER JOIN @don dh ON dh.ma_don_hang = ct.ma_don_hang
+        GROUP BY ct.ma_sku
+    ) g ON g.ma_sku = sp.ma_sku;
 
-        DELETE pb
-        FROM phan_bo_xuat_kho_theo_ke pb
-        INNER JOIN inserted i ON i.ma_don_hang = pb.ma_don_hang
-        INNER JOIN deleted d ON d.ma_don_hang = i.ma_don_hang
-        WHERE i.trang_thai = 'CANCELLED' AND d.trang_thai <> 'CANCELLED';
+    DECLARE @ton_ke TABLE (ma_sku INT, ma_ke_hang INT, so_luong INT,
+                            PRIMARY KEY (ma_sku, ma_ke_hang));
+    INSERT INTO @ton_ke (ma_sku, ma_ke_hang, so_luong)
+    SELECT pb.ma_sku, pb.ma_ke_hang, SUM(pb.so_luong)
+    FROM phan_bo_xuat_kho_theo_ke pb
+    INNER JOIN @don dh ON dh.ma_don_hang = pb.ma_don_hang
+    GROUP BY pb.ma_sku, pb.ma_ke_hang;
 
-        -- Hoàn tồn khu đã trừ khi bán.
-        UPDATE tk
-        SET tk.so_luong = tk.so_luong + pb.so_luong
-        FROM ton_kho_khu tk
-        INNER JOIN phan_bo_xuat_kho_theo_khu pb ON pb.ma_sku = tk.ma_sku AND pb.ma_khu_vuc = tk.ma_khu_vuc
-        INNER JOIN inserted i ON i.ma_don_hang = pb.ma_don_hang
-        INNER JOIN deleted d ON d.ma_don_hang = i.ma_don_hang
-        WHERE i.trang_thai = 'CANCELLED' AND d.trang_thai <> 'CANCELLED';
+    -- Tạo dòng thiếu trước; khóa cả khoảng khóa chưa có dòng để tránh chèn trùng.
+    INSERT INTO ton_kho_ke_hang (ma_sku, ma_ke_hang, so_luong)
+    SELECT g.ma_sku, g.ma_ke_hang, 0
+    FROM @ton_ke g
+    WHERE NOT EXISTS (
+        SELECT 1 FROM ton_kho_ke_hang tk WITH (UPDLOCK, HOLDLOCK)
+        WHERE tk.ma_sku = g.ma_sku AND tk.ma_ke_hang = g.ma_ke_hang
+    );
 
-        DELETE pb
-        FROM phan_bo_xuat_kho_theo_khu pb
-        INNER JOIN inserted i ON i.ma_don_hang = pb.ma_don_hang
-        INNER JOIN deleted d ON d.ma_don_hang = i.ma_don_hang
-        WHERE i.trang_thai = 'CANCELLED' AND d.trang_thai <> 'CANCELLED';
+    UPDATE tk
+    SET tk.so_luong = tk.so_luong + g.so_luong
+    FROM ton_kho_ke_hang tk
+    INNER JOIN @ton_ke g ON g.ma_sku = tk.ma_sku AND g.ma_ke_hang = tk.ma_ke_hang;
 
-        UPDATE km
-        SET km.so_lan_da_dung = CASE WHEN km.so_lan_da_dung > 0 THEN km.so_lan_da_dung - 1 ELSE 0 END
-        FROM khuyen_mai km
-        INNER JOIN inserted i ON i.ma_khuyen_mai = km.ma_khuyen_mai
-        INNER JOIN deleted d ON d.ma_don_hang = i.ma_don_hang
-        WHERE i.trang_thai = 'CANCELLED' AND d.trang_thai <> 'CANCELLED' AND i.ma_khuyen_mai IS NOT NULL;
-    END
+    DELETE pb
+    FROM phan_bo_xuat_kho_theo_ke pb
+    INNER JOIN @don dh ON dh.ma_don_hang = pb.ma_don_hang;
+
+    DECLARE @ton_khu TABLE (ma_sku INT, ma_khu_vuc INT, so_luong INT,
+                            PRIMARY KEY (ma_sku, ma_khu_vuc));
+    INSERT INTO @ton_khu (ma_sku, ma_khu_vuc, so_luong)
+    SELECT pb.ma_sku, pb.ma_khu_vuc, SUM(pb.so_luong)
+    FROM phan_bo_xuat_kho_theo_khu pb
+    INNER JOIN @don dh ON dh.ma_don_hang = pb.ma_don_hang
+    GROUP BY pb.ma_sku, pb.ma_khu_vuc;
+
+    -- Tạo dòng thiếu trước; khóa cả khoảng khóa chưa có dòng để tránh chèn trùng.
+    INSERT INTO ton_kho_khu (ma_sku, ma_khu_vuc, so_luong)
+    SELECT g.ma_sku, g.ma_khu_vuc, 0
+    FROM @ton_khu g
+    WHERE NOT EXISTS (
+        SELECT 1 FROM ton_kho_khu tk WITH (UPDLOCK, HOLDLOCK)
+        WHERE tk.ma_sku = g.ma_sku AND tk.ma_khu_vuc = g.ma_khu_vuc
+    );
+
+    UPDATE tk
+    SET tk.so_luong = tk.so_luong + g.so_luong
+    FROM ton_kho_khu tk
+    INNER JOIN @ton_khu g ON g.ma_sku = tk.ma_sku AND g.ma_khu_vuc = tk.ma_khu_vuc;
+
+    DELETE pb
+    FROM phan_bo_xuat_kho_theo_khu pb
+    INNER JOIN @don dh ON dh.ma_don_hang = pb.ma_don_hang;
+
+    UPDATE km
+    SET km.so_lan_da_dung = CASE WHEN km.so_lan_da_dung >= g.so_luot
+                                THEN km.so_lan_da_dung - g.so_luot ELSE 0 END
+    FROM khuyen_mai km
+    INNER JOIN (
+        SELECT ma_khuyen_mai, COUNT(*) AS so_luot
+        FROM @don
+        WHERE ma_khuyen_mai IS NOT NULL
+        GROUP BY ma_khuyen_mai
+    ) g ON g.ma_khuyen_mai = km.ma_khuyen_mai;
 END;
 GO
 
+-- Trả hàng -> hoàn đúng số đã trừ khi bán (SKU, kệ, khu) và trả lượt khuyến mãi.
+-- Nhật ký TRA_HANG do sp_TraHang ghi để lưu đúng người thực hiện trả hàng.
+-- Chỉ chạy khi đơn CHUYỂN sang DA_TRA.
+CREATE OR ALTER TRIGGER trg_donhang_hoan_ton_khi_tra
+ON don_hang
+AFTER UPDATE
+AS
+BEGIN
+    SET NOCOUNT ON;
+    IF NOT UPDATE(trang_thai) RETURN;
+    IF TRIGGER_NESTLEVEL(OBJECT_ID('trg_donhang_hoan_ton_khi_tra')) > 1 RETURN;
+
+    DECLARE @don TABLE (ma_don_hang INT PRIMARY KEY, ma_khuyen_mai INT NULL);
+    INSERT INTO @don (ma_don_hang, ma_khuyen_mai)
+    SELECT i.ma_don_hang, i.ma_khuyen_mai
+    FROM inserted i
+    INNER JOIN deleted d ON d.ma_don_hang = i.ma_don_hang
+    WHERE i.trang_thai = 'DA_TRA' AND d.trang_thai NOT IN ('DA_TRA', 'CANCELLED');
+    IF @@ROWCOUNT = 0 RETURN;
+
+    UPDATE sp
+    SET sp.so_luong = sp.so_luong + g.tong_so_luong,
+        sp.trang_thai_vong_doi = CASE WHEN sp.trang_thai_vong_doi = 'SOLD'
+                                       THEN 'READY' ELSE sp.trang_thai_vong_doi END
+    FROM san_pham_sku sp
+    INNER JOIN (
+        SELECT ct.ma_sku, SUM(ct.so_luong) AS tong_so_luong
+        FROM chi_tiet_don_hang ct
+        INNER JOIN @don dh ON dh.ma_don_hang = ct.ma_don_hang
+        GROUP BY ct.ma_sku
+    ) g ON g.ma_sku = sp.ma_sku;
+
+    DECLARE @ton_ke TABLE (ma_sku INT, ma_ke_hang INT, so_luong INT,
+                            PRIMARY KEY (ma_sku, ma_ke_hang));
+    INSERT INTO @ton_ke (ma_sku, ma_ke_hang, so_luong)
+    SELECT pb.ma_sku, pb.ma_ke_hang, SUM(pb.so_luong)
+    FROM phan_bo_xuat_kho_theo_ke pb
+    INNER JOIN @don dh ON dh.ma_don_hang = pb.ma_don_hang
+    GROUP BY pb.ma_sku, pb.ma_ke_hang;
+
+    -- Tạo dòng thiếu trước; khóa cả khoảng khóa chưa có dòng để tránh chèn trùng.
+    INSERT INTO ton_kho_ke_hang (ma_sku, ma_ke_hang, so_luong)
+    SELECT g.ma_sku, g.ma_ke_hang, 0
+    FROM @ton_ke g
+    WHERE NOT EXISTS (
+        SELECT 1 FROM ton_kho_ke_hang tk WITH (UPDLOCK, HOLDLOCK)
+        WHERE tk.ma_sku = g.ma_sku AND tk.ma_ke_hang = g.ma_ke_hang
+    );
+
+    UPDATE tk
+    SET tk.so_luong = tk.so_luong + g.so_luong
+    FROM ton_kho_ke_hang tk
+    INNER JOIN @ton_ke g ON g.ma_sku = tk.ma_sku AND g.ma_ke_hang = tk.ma_ke_hang;
+
+    DELETE pb
+    FROM phan_bo_xuat_kho_theo_ke pb
+    INNER JOIN @don dh ON dh.ma_don_hang = pb.ma_don_hang;
+
+    DECLARE @ton_khu TABLE (ma_sku INT, ma_khu_vuc INT, so_luong INT,
+                            PRIMARY KEY (ma_sku, ma_khu_vuc));
+    INSERT INTO @ton_khu (ma_sku, ma_khu_vuc, so_luong)
+    SELECT pb.ma_sku, pb.ma_khu_vuc, SUM(pb.so_luong)
+    FROM phan_bo_xuat_kho_theo_khu pb
+    INNER JOIN @don dh ON dh.ma_don_hang = pb.ma_don_hang
+    GROUP BY pb.ma_sku, pb.ma_khu_vuc;
+
+    -- Tạo dòng thiếu trước; khóa cả khoảng khóa chưa có dòng để tránh chèn trùng.
+    INSERT INTO ton_kho_khu (ma_sku, ma_khu_vuc, so_luong)
+    SELECT g.ma_sku, g.ma_khu_vuc, 0
+    FROM @ton_khu g
+    WHERE NOT EXISTS (
+        SELECT 1 FROM ton_kho_khu tk WITH (UPDLOCK, HOLDLOCK)
+        WHERE tk.ma_sku = g.ma_sku AND tk.ma_khu_vuc = g.ma_khu_vuc
+    );
+
+    UPDATE tk
+    SET tk.so_luong = tk.so_luong + g.so_luong
+    FROM ton_kho_khu tk
+    INNER JOIN @ton_khu g ON g.ma_sku = tk.ma_sku AND g.ma_khu_vuc = tk.ma_khu_vuc;
+
+    DELETE pb
+    FROM phan_bo_xuat_kho_theo_khu pb
+    INNER JOIN @don dh ON dh.ma_don_hang = pb.ma_don_hang;
+
+    UPDATE km
+    SET km.so_lan_da_dung = CASE WHEN km.so_lan_da_dung >= g.so_luot
+                                THEN km.so_lan_da_dung - g.so_luot ELSE 0 END
+    FROM khuyen_mai km
+    INNER JOIN (
+        SELECT ma_khuyen_mai, COUNT(*) AS so_luot
+        FROM @don
+        WHERE ma_khuyen_mai IS NOT NULL
+        GROUP BY ma_khuyen_mai
+    ) g ON g.ma_khuyen_mai = km.ma_khuyen_mai;
+END;
+GO
 
 -- Email nhân viên chỉ nhận đuôi @gmail.com.
 ALTER TABLE nguoi_dung

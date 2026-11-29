@@ -37,6 +37,11 @@ public partial class DonHang
 
     public string? LyDoHuy { get; set; }
 
+    // Trả hàng: thời điểm + lý do (đơn chuyển trạng thái DA_TRA)
+    public DateTime? NgayTra { get; set; }
+
+    public string? LyDoTra { get; set; }
+
     public DateTime? NgayTao { get; set; }
 
     public DateTime? NgayCapNhat { get; set; }

@@ -49,6 +49,28 @@ namespace QuanLyKhoWeb.Services
             }
         }
 
+        // Trả hàng: đơn đã giao cho khách mới trả được. Kiểm tra trạng thái/quyền và
+        // hoàn tồn kho làm trong sp_TraHang + trigger trg_donhang_hoan_ton_khi_tra.
+        public async Task<(bool ThanhCong, string ThongBao)> TraHangAsync(int maDonHang, int maNguoiThucHien, string? lyDoTra)
+        {
+            using var conn = (SqlConnection)_connectionFactory.CreateConnection();
+            try
+            {
+                var parameters = new DynamicParameters();
+                parameters.Add("@ma_don_hang", maDonHang);
+                parameters.Add("@ma_nguoi_thuc_hien", maNguoiThucHien);
+                parameters.Add("@ly_do_tra", lyDoTra);
+
+                await conn.OpenAsync();
+                await conn.ExecuteAsync("sp_TraHang", parameters, commandType: CommandType.StoredProcedure);
+                return (true, "Đã trả hàng. Tồn kho đã được hoàn lại.");
+            }
+            catch (SqlException ex)
+            {
+                return (false, ex.Message);
+            }
+        }
+
         public async Task<(bool ThanhCong, string ThongBao, int? MaDonHang)> TaoDonHangAsync(
             int maNhanVien, int? maKhachHang,
             string? tenKhachHang, string? sdtKhachHang, string? diaChiGiaoHang,

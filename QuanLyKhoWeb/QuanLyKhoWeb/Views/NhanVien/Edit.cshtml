@@ -56,13 +56,17 @@
                             <label asp-for="ThuongTru" class="form-label">Thường trú</label>
                             <input asp-for="ThuongTru" class="form-control" />
                         </div>
-                        <div>
+                        <div class="span-2">
                             <label asp-for="AnhTheMoi" class="form-label"></label>
-                            <div class="d-flex gap-3 align-items-center">
-                                @if (!string.IsNullOrEmpty(Model.AnhTheHienTai))
-                                { <img src="@Model.AnhTheHienTai" style="width:44px;height:58px;object-fit:cover;border-radius:6px;border:1px solid var(--kho-line)" alt="Ảnh thẻ" /> }
-                                <input asp-for="AnhTheMoi" class="form-control" accept="image/*" />
+                            <div class="anh-luoi anh-luoi--logo" id="anhTheSuaLuoi"
+                                 data-anh-mot="fileAnhTheSua" data-anh-cu="@Model.AnhTheHienTai" data-nhan="Ảnh thẻ">
+                                <button type="button" class="anh-o anh-o--them" aria-label="Đổi ảnh thẻ">
+                                    <i class="bi bi-plus-lg" aria-hidden="true"></i>
+                                    <span>Đổi ảnh</span>
+                                </button>
                             </div>
+                            <input type="file" name="AnhTheMoi" id="fileAnhTheSua" class="d-none" accept="image/*" />
+                            <span class="form-hint">Chọn ảnh mới để thay ảnh hiện tại, tối đa 5 MB (JPG/PNG).</span>
                             <span asp-validation-for="AnhTheMoi" class="text-danger"></span>
                         </div>
                         <div>
@@ -104,4 +108,5 @@
 
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
+    <script src="~/js/anh-mot.js" asp-append-version="true"></script>
 }
