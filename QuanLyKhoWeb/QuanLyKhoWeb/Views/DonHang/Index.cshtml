@@ -1,7 +1,8 @@
 ﻿@model List<QuanLyKhoWeb.Models.Entities.DonHang>
 @{
     ViewData["Title"] = "Đơn hàng";
-    ViewData["Subtitle"] = "Mã tự sinh, hủy có xác nhận";    var duocTao = QuanLyKhoWeb.Authorization.QuyenNguoiDung.SuaDonHang(User);
+    ViewData["Subtitle"] = "Mã tự sinh, hủy có xác nhận";
+    var duocTao = QuanLyKhoWeb.Authorization.QuyenNguoiDung.SuaDonHang(User);
     var duocHuy = QuanLyKhoWeb.Authorization.QuyenNguoiDung.HuyDon(User);
     var duocTra = QuanLyKhoWeb.Authorization.QuyenNguoiDung.TraHang(User);
     var hinhThuc = (ViewBag.HinhThuc as string) ?? "";
@@ -136,10 +137,6 @@
                                 <button class="btn btn-sm btn-outline-warning" data-bs-toggle="modal" data-bs-target="#tra-@d.MaDonHang" title="Trả hàng" aria-label="Trả hàng @d.MaCodeDonHang"><i class="bi bi-arrow-return-left"></i></button>
                             }
                         </div>
-                        @if (lyDoKhongTheTra?[d.MaDonHang] is string lyDo)
-                        {
-                            <div class="cell-sub mt-1">Không thể trả hàng: @lyDo</div>
-                        }
                     </td>
                 </tr>
             }

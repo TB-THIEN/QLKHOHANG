@@ -1,0 +1,134 @@
+/* ==========================================================================
+   HÓA ĐƠN BÁN HÀNG - KHỔ MÁY IN CẦM TAY (58 mm)
+   Nạp thêm sau in-chung-tu.css (qua section Styles của _LayoutIn).
+   Muốn đổi khổ giấy: sửa --rong-giay / --le-giay ở .in-body--hd bên dưới.
+   Máy in 80 mm: đặt --rong-giay: 80mm; --le-giay: 4mm.
+   ========================================================================== */
+
+.in-body--hd {
+  --rong-giay: 58mm;   /* bề rộng cuộn giấy */
+  --le-giay: 5mm;      /* mỗi bên chừa 5 mm -> vùng in còn ~48 mm */
+  background: #E9EDF2;
+}
+
+/* Khổ giấy khi in: mặc định cao 297 mm để luôn in được một trang.
+   Trang hóa đơn sẽ tự đo chiều cao nội dung rồi thu nhỏ khổ giấy (xem InHoaDon.cshtml)
+   để máy in nhiệt không nhả giấy trắng. */
+@page {
+  size: 58mm 297mm;
+  margin: 0;
+}
+
+/* Tờ hóa đơn */
+.in-sheet.hd {
+  box-sizing: border-box;
+  width: var(--rong-giay);
+  max-width: var(--rong-giay);
+  min-height: 0;
+  margin: 12px auto 32px;
+  padding: 3mm var(--le-giay) 5mm;
+  background: #fff;
+  color: #000;
+  font-family: "Segoe UI", Arial, sans-serif;
+  font-size: 9px;
+  line-height: 1.35;
+  box-shadow: 0 10px 26px -16px rgba(16, 32, 46, .55);
+}
+
+/* --- Đầu trang: cửa hàng --- */
+.hd-head { text-align: center; }
+.hd-head__logo {
+  display: block;
+  max-width: 26mm;
+  max-height: 14mm;
+  margin: 0 auto 1.5mm;
+  object-fit: contain;
+  /* Máy in nhiệt chỉ in đen: bỏ màu để logo không bị vỡ hạt. */
+  filter: grayscale(1) contrast(1.15);
+}
+.hd-head__name {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .2px;
+  line-height: 1.25;
+}
+.hd-head__line { font-size: 8px; word-break: break-word; }
+
+/* --- Tiêu đề chứng từ --- */
+.hd-title {
+  margin-top: 2.5mm;
+  text-align: center;
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .3px;
+}
+.hd-sub { text-align: center; font-size: 8px; }
+.hd-sub--code { font-size: 9px; font-weight: 700; }
+.hd-warn {
+  margin-top: 1mm;
+  text-align: center;
+  font-size: 8.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+/* Đường kẻ đứt giữa các khối */
+.hd-sep { border-top: 1px dashed #000; margin: 1.5mm 0; }
+
+/* --- Thông tin đơn (nhãn + giá trị) --- */
+.hd-row { display: flex; gap: 1.5mm; }
+.hd-row__nhan { flex: 0 0 16mm; font-size: 8px; }
+.hd-row__gia-tri { flex: 1 1 auto; font-weight: 600; word-break: break-word; }
+
+/* --- Danh sách hàng --- */
+.hd-item { margin-bottom: 1.2mm; }
+.hd-item__ten { font-weight: 600; word-break: break-word; }
+.hd-item__sku { font-size: 7.5px; }
+.hd-item__dong {
+  display: flex;
+  justify-content: space-between;
+  gap: 2mm;
+  font-size: 8.5px;
+}
+
+/* --- Tổng tiền --- */
+.hd-tong {
+  display: flex;
+  justify-content: space-between;
+  gap: 2mm;
+  font-size: 9px;
+}
+.hd-tong--grand {
+  margin-top: .8mm;
+  padding-top: .8mm;
+  border-top: 1px solid #000;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+/* --- Ghi chú, chân trang --- */
+.hd-note { margin-top: 1mm; font-size: 8px; word-break: break-word; }
+.hd-sign { font-size: 8px; }
+.hd-sign div { margin-top: .5mm; }
+.hd-foot {
+  margin-top: 2.5mm;
+  text-align: center;
+  font-size: 7.5px;
+}
+
+/* --- Khi in --- */
+@media print {
+  html, body.in-body--hd { background: #fff !important; }
+  .in-toolbar { display: none !important; }
+  .in-sheet.hd {
+    width: var(--rong-giay);
+    max-width: var(--rong-giay);
+    margin: 0 auto;
+    /* Giữ lề 5 mm mỗi bên: đầu in nhiệt 58 mm chỉ in được ~48 mm. */
+    padding: 0 var(--le-giay) 3mm;
+    box-shadow: none;
+  }
+  .hd-item, .hd-tong, .hd-sign { break-inside: avoid; }
+}

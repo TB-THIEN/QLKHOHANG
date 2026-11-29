@@ -4,6 +4,8 @@
     var dh = Model.DonHang;
     var ch = Model.CuaHang;
     ViewData["Title"] = "Hóa đơn " + dh.MaCodeDonHang;
+    // Hóa đơn in trên máy in cầm tay khổ 58 mm (xem wwwroot/css/in-hoa-don-58.css).
+    ViewData["LopBody"] = "in-body--hd";
 
     var logo = string.IsNullOrWhiteSpace(ch.DuongDanLogo)
         ? null
@@ -15,153 +17,146 @@
     var daHuy = dh.TrangThai == "CANCELLED";
     var daTra = dh.TrangThai == "DA_TRA";
     var hinhThuc = dh.HinhThucNhanHang == "GIAO_HANG" ? "Giao hàng tận nơi" : "Nhận tại cửa hàng";
+    var tenKhach = string.IsNullOrWhiteSpace(dh.TenKhachHangGiao) ? "Khách lẻ" : dh.TenKhachHangGiao;
 }
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/in-hoa-don-58.css" asp-append-version="true" />
+}
+
 <div class="in-toolbar">
     <button type="button" class="in-btn in-btn--primary" onclick="window.print()">
         <i class="bi bi-printer"></i> In hóa đơn
     </button>
     <a class="in-btn in-btn--ghost" asp-action="Details" asp-route-id="@dh.MaDonHang">Quay lại đơn</a>
-    <span class="in-toolbar__note">Hoặc bấm Ctrl+P để in / lưu PDF (khổ A4).</span>
+    <span class="in-toolbar__note">Khổ giấy 58 mm: khi in nhớ chọn đúng khổ giấy của máy in cầm tay.</span>
 </div>
 
-<div class="in-sheet">
-    <div class="in-head">
+<div class="in-sheet hd">
+    <div class="hd-head">
         @if (logo != null)
         {
-            <img src="@logo" class="in-head__logo" alt="Logo @ch.TenCuaHang" />
+            <img src="@logo" class="hd-head__logo" alt="Logo @ch.TenCuaHang" />
         }
-        <div class="in-head__seller">
-            <div class="in-head__name">@ch.TenCuaHang</div>
-            @if (!string.IsNullOrWhiteSpace(ch.DiaChi))
-            {
-                <div class="in-head__line">Địa chỉ: @ch.DiaChi</div>
-            }
-            <div class="in-head__line">
-                @if (!string.IsNullOrWhiteSpace(ch.SoDienThoai)) { <span>Điện thoại: @ch.SoDienThoai</span> }
-                @if (!string.IsNullOrWhiteSpace(ch.Email)) { <span> · Email: @ch.Email</span> }
+        <div class="hd-head__name">@ch.TenCuaHang</div>
+        @if (!string.IsNullOrWhiteSpace(ch.DiaChi))
+        {
+            <div class="hd-head__line">@ch.DiaChi</div>
+        }
+        @if (!string.IsNullOrWhiteSpace(ch.SoDienThoai) || !string.IsNullOrWhiteSpace(ch.Email))
+        {
+            <div class="hd-head__line">
+                @if (!string.IsNullOrWhiteSpace(ch.SoDienThoai)) { <span>ĐT: @ch.SoDienThoai</span> }
+                @if (!string.IsNullOrWhiteSpace(ch.Email)) { <span> · @ch.Email</span> }
             </div>
-            @if (!string.IsNullOrWhiteSpace(ch.NguoiDaiDien))
+        }
+        @if (!string.IsNullOrWhiteSpace(ch.NguoiDaiDien))
+        {
+            <div class="hd-head__line">Người đại diện: @ch.NguoiDaiDien</div>
+        }
+    </div>
+
+    <div class="hd-title">Hóa đơn bán hàng</div>
+    <div class="hd-sub hd-sub--code">Số: @dh.MaCodeDonHang</div>
+    <div class="hd-sub">@DateTime.Now.ToString("dd/MM/yyyy HH:mm")</div>
+    @if (daHuy)
+    {
+        <div class="hd-warn">Đơn hàng đã hủy — không có giá trị thanh toán</div>
+    }
+    @if (daTra)
+    {
+        <div class="hd-warn">@HienThiDonHang.DaHoanTien</div>
+    }
+
+    <div class="hd-sep"></div>
+
+    <div class="hd-row"><span class="hd-row__nhan">Khách</span><span class="hd-row__gia-tri">@tenKhach</span></div>
+    <div class="hd-row"><span class="hd-row__nhan">Điện thoại</span><span class="hd-row__gia-tri">@(string.IsNullOrWhiteSpace(dh.SdtKhachHangGiao) ? "—" : dh.SdtKhachHangGiao)</span></div>
+    @if (!string.IsNullOrWhiteSpace(dh.DiaChiGiaoHang))
+    {
+        <div class="hd-row"><span class="hd-row__nhan">Địa chỉ</span><span class="hd-row__gia-tri">@dh.DiaChiGiaoHang</span></div>
+    }
+    <div class="hd-row"><span class="hd-row__nhan">Nhân viên</span><span class="hd-row__gia-tri">@(dh.MaNhanVienNavigation?.HoTen ?? "—")</span></div>
+    <div class="hd-row"><span class="hd-row__nhan">Hình thức</span><span class="hd-row__gia-tri">@hinhThuc</span></div>
+    <div class="hd-row"><span class="hd-row__nhan">Ngày đặt</span><span class="hd-row__gia-tri">@(dh.NgayDatHang?.ToString("dd/MM/yyyy HH:mm") ?? "—")</span></div>
+
+    <div class="hd-sep"></div>
+
+    @{ var stt = 0; }
+    @foreach (var ct in dh.ChiTietDonHangs)
+    {
+        stt++;
+        <div class="hd-item">
+            <div class="hd-item__ten">@stt. @ct.MaSkuNavigation?.MaMauSanPhamNavigation?.TenSanPham</div>
+            @if (!string.IsNullOrWhiteSpace(ct.MaSkuNavigation?.MaCodeSku))
             {
-                <div class="in-head__mst">
-                    <span>Người đại diện: @ch.NguoiDaiDien</span>
-                </div>
+                <div class="hd-item__sku">@ct.MaSkuNavigation!.MaCodeSku</div>
             }
+            <div class="hd-item__dong">
+                <span>@ct.SoLuong x @ct.DonGia.ToString("N0")</span>
+                <span>@ct.ThanhTienDong.ToString("N0")</span>
+            </div>
         </div>
-    </div>
+    }
 
-    <div class="in-title">
-        <h1>Hóa đơn bán hàng</h1>
-        <div class="in-title__sub">Hóa đơn điện tử · In ngày @DateTime.Now.ToString("dd/MM/yyyy HH:mm")</div>
-        <div class="in-title__code">Số: @dh.MaCodeDonHang</div>
-        @if (daHuy)
-        {
-            <div class="in-title__sub" style="color:#C0392B;font-weight:600;text-transform:uppercase">Đơn hàng đã hủy — không có giá trị thanh toán</div>
-        }
-        @if (daTra)
-        {
-            <div class="in-title__sub" style="color:#C0392B;font-weight:600;text-transform:uppercase">@HienThiDonHang.DaHoanTien</div>
-        }
-    </div>
+    <div class="hd-sep"></div>
 
-    <div class="in-grid">
-        <div>
-            <dl class="in-dl">
-                <div class="in-kv"><dt>Người mua</dt><dd>@(string.IsNullOrWhiteSpace(dh.TenKhachHangGiao) ? "Khách lẻ" : dh.TenKhachHangGiao)</dd></div>
-                <div class="in-kv"><dt>Điện thoại</dt><dd>@(string.IsNullOrWhiteSpace(dh.SdtKhachHangGiao) ? "—" : dh.SdtKhachHangGiao)</dd></div>
-                <div class="in-kv"><dt>Địa chỉ</dt><dd>@(string.IsNullOrWhiteSpace(dh.DiaChiGiaoHang) ? "—" : dh.DiaChiGiaoHang)</dd></div>
-            </dl>
+    <div class="hd-tong"><span>Tổng số lượng</span><span>@tongSoLuong</span></div>
+    <div class="hd-tong"><span>Tổng tiền hàng</span><span>@dh.TongTienHang.ToString("N0") đ</span></div>
+    @if (dh.TienGiamGia > 0)
+    {
+        <div class="hd-tong">
+            <span>Giảm giá@(dh.MaKhuyenMaiNavigation != null ? " (" + dh.MaKhuyenMaiNavigation.MaCodeKhuyenMai + ")" : "")</span>
+            <span>-@dh.TienGiamGia.ToString("N0") đ</span>
         </div>
-        <div>
-            <dl class="in-dl">
-                <div class="in-kv"><dt>Ngày đặt hàng</dt><dd>@(dh.NgayDatHang?.ToString("dd/MM/yyyy HH:mm") ?? "—")</dd></div>
-                <div class="in-kv"><dt>Hình thức</dt><dd>@hinhThuc</dd></div>
-                <div class="in-kv"><dt>Nhân viên bán</dt><dd>@(dh.MaNhanVienNavigation?.HoTen ?? "—")</dd></div>
-            </dl>
-        </div>
-    </div>
-
-    <table class="in-table">
-        <thead>
-            <tr>
-                <th style="width:34px" class="num">STT</th>
-                <th>Sản phẩm</th>
-                <th class="num" style="width:56px">SL</th>
-                <th class="num" style="width:92px">Đơn giá</th>
-                <th class="num" style="width:104px">Thành tiền</th>
-            </tr>
-        </thead>
-        <tbody>
-        @{ var stt = 0; }
-        @foreach (var ct in dh.ChiTietDonHangs)
-        {
-            stt++;
-            <tr>
-                <td class="num">@stt</td>
-                <td>
-                    @ct.MaSkuNavigation?.MaMauSanPhamNavigation?.TenSanPham
-                    <span class="in-table__sku">@ct.MaSkuNavigation?.MaCodeSku</span>
-                </td>
-                <td class="num">@ct.SoLuong</td>
-                <td class="num">@ct.DonGia.ToString("N0")</td>
-                <td class="num">@ct.ThanhTienDong.ToString("N0")</td>
-            </tr>
-        }
-        </tbody>
-        <tfoot>
-            <tr>
-                <td colspan="2" class="in-table__label">Tổng số lượng</td>
-                <td class="num">@tongSoLuong</td>
-                <td colspan="2"></td>
-            </tr>
-            <tr>
-                <td colspan="3" class="in-table__label">Tổng tiền hàng</td>
-                <td colspan="2" class="num">@dh.TongTienHang.ToString("N0") đ</td>
-            </tr>
-            @if (dh.TienGiamGia > 0)
-            {
-                <tr>
-                    <td colspan="3" class="in-table__label">
-                        Giảm giá@(dh.MaKhuyenMaiNavigation != null ? " (" + dh.MaKhuyenMaiNavigation.MaCodeKhuyenMai + ")" : "")
-                    </td>
-                    <td colspan="2" class="num">-@dh.TienGiamGia.ToString("N0") đ</td>
-                </tr>
-            }
-            <tr>
-                <td colspan="3" class="in-table__label">Phí vận chuyển</td>
-                <td colspan="2" class="num">@dh.PhiVanChuyen.ToString("N0") đ</td>
-            </tr>
-            <tr>
-                <td colspan="3" class="in-table__label in-table__grand">Tổng cộng thanh toán</td>
-                <td colspan="2" class="num in-table__grand">@dh.ThanhTien.ToString("N0") đ</td>
-            </tr>
-        </tfoot>
-    </table>
+    }
+    <div class="hd-tong"><span>Phí vận chuyển</span><span>@dh.PhiVanChuyen.ToString("N0") đ</span></div>
+    <div class="hd-tong hd-tong--grand"><span>Tổng cộng</span><span>@dh.ThanhTien.ToString("N0") đ</span></div>
 
     @if (!string.IsNullOrWhiteSpace(dh.GhiChu))
     {
-        <div class="in-note"><b>Ghi chú:</b> @dh.GhiChu</div>
+        <div class="hd-note"><b>Ghi chú:</b> @dh.GhiChu</div>
     }
     @if (!string.IsNullOrWhiteSpace(ch.GhiChuHoaDon))
     {
-        <div class="in-note">@ch.GhiChuHoaDon</div>
+        <div class="hd-note">@ch.GhiChuHoaDon</div>
     }
 
-    <div class="in-sign">
-        <div>
-            <div class="in-sign__role">Người mua hàng</div>
-            <div class="in-sign__hint">(Ký, ghi rõ họ tên)</div>
-            <div class="in-sign__space"></div>
-            <div class="in-sign__name">@(string.IsNullOrWhiteSpace(dh.TenKhachHangGiao) ? "" : dh.TenKhachHangGiao)</div>
-        </div>
-        <div>
-            <div class="in-sign__role">Người bán hàng</div>
-            <div class="in-sign__hint">(Ký, ghi rõ họ tên)</div>
-            <div class="in-sign__space"></div>
-            <div class="in-sign__name">@(dh.MaNhanVienNavigation?.HoTen ?? "")</div>
-        </div>
+    <div class="hd-sep"></div>
+
+    <div class="hd-sign">
+        <div><b>Người bán:</b> @(dh.MaNhanVienNavigation?.HoTen ?? "")</div>
+        <div><b>Người mua:</b> @(string.IsNullOrWhiteSpace(dh.TenKhachHangGiao) ? "" : dh.TenKhachHangGiao)</div>
     </div>
 
-    <div class="in-foot">
-        Hóa đơn được lập tự động từ hệ thống quản lý kho. Vui lòng kiểm tra hàng hóa trước khi rời cửa hàng.
+    <div class="hd-foot">
+        Hóa đơn được lập tự động từ hệ thống quản lý kho.
     </div>
 </div>
+
+@section Scripts {
+<script>
+    // Máy in nhiệt không cố định chiều dài tờ giấy: đo chiều cao hóa đơn rồi đặt
+    // khổ giấy cao đúng bằng nội dung để máy không nhả giấy trắng thừa.
+    (function () {
+        function chinhKhoGiay() {
+            var to = document.querySelector('.in-sheet.hd');
+            if (!to) return;
+            // 96 px CSS = 1 inch; cộng 6 mm dư để dòng cuối không bị cắt.
+            var caoMm = Math.ceil(to.getBoundingClientRect().height * 25.4 / 96) + 6;
+            var the = document.getElementById('khoGiayHoaDon');
+            if (!the) {
+                the = document.createElement('style');
+                the.id = 'khoGiayHoaDon';
+                document.head.appendChild(the);
+            }
+            the.textContent = '@@page { size: 58mm ' + caoMm + 'mm; margin: 0 }';
+        }
+        if (document.fonts && document.fonts.ready) {
+            document.fonts.ready.then(chinhKhoGiay);
+        }
+        chinhKhoGiay();
+        window.addEventListener('beforeprint', chinhKhoGiay);
+    })();
+</script>
+}

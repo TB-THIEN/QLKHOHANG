@@ -1,5 +1,5 @@
 @{
-    // Layout rỗng cho trang in chứng từ: không sidebar/topbar/footer, chỉ tờ giấy A4.
+    // Layout rỗng cho trang in chứng từ: không sidebar/topbar/footer, chỉ tờ giấy in.
     var tieuDe = ViewData["Title"]?.ToString() ?? "In chứng từ";
 }
 <!DOCTYPE html>
@@ -11,11 +11,13 @@
     <link rel="stylesheet" href="~/fonts/fonts.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/lib/bootstrap-icons/bootstrap-icons.min.css" />
     <link rel="stylesheet" href="~/css/in-chung-tu.css" asp-append-version="true" />
+    @* Trang nào cần khổ giấy riêng (VD hóa đơn 58 mm) thì nạp thêm CSS ở đây. *@
+    @await RenderSectionAsync("Styles", required: false)
 </head>
-<body class="in-body">
+<body class="in-body @(ViewData["LopBody"] as string)">
     @RenderBody()
     <script>
-        // Mở trang là bật hộp thoại in luôn; người dùng vẫn bấm lại được nút In.
+        // Mấy trang là bản in nên không tự bật hộp thoại in; người dùng vẫn bấm nút In.
         document.addEventListener('DOMContentLoaded', function () {
             if (new URLSearchParams(location.search).get('tuDongIn') === '1') window.print();
         });
