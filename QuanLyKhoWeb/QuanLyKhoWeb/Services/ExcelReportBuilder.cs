@@ -37,7 +37,9 @@ namespace QuanLyKhoWeb.Services
         MetaLeft = 25,       // ghi chú in nghiêng canh trái (dưới ô chữ ký)
         BoldRight = 26,      // nhãn đậm canh phải (khối thông tin nửa phải)
         TextPlain = 27,      // chữ thường không khung (giá trị trong khối thông tin, tên người ký)
-        CenterBoldPlain = 28 // tiêu đề ô chữ ký: đậm, canh giữa, không khung
+        CenterBoldPlain = 28, // tiêu đề ô chữ ký: đậm, canh giữa, không khung
+        QuocHieu = 1,         // quốc hiệu canh giữa, đậm 14 (dùng chung kiểu với tiêu đề báo cáo)
+        KhauHieu = 29         // khẩu hiệu canh giữa, đậm nghiêng 13
     }
 
     public sealed class OCell
@@ -86,6 +88,43 @@ namespace QuanLyKhoWeb.Services
         public List<ORow> Rows { get; set; } = new();
         public List<double> Widths { get; set; } = new();
         public List<string> Merges { get; set; } = new();
+        public List<OChart> Charts { get; set; } = new();
+    }
+
+    public enum OChartKind
+    {
+        Pie,
+        Line
+    }
+
+    /// <summary>
+    /// Biểu đồ tròn/đường neo trong sheet. Dữ liệu trỏ thẳng vào ô của sheet
+    /// (kèm cache) nên mở bằng Excel vẫn xem và sửa được.
+    /// </summary>
+    public sealed class OChart
+    {
+        public OChartKind Kind { get; set; }
+        public string Title { get; set; } = "";
+        public string SeriesName { get; set; } = "";
+        public string SheetName { get; set; } = "";
+
+        /// <summary>Cột chứa nhãn và cột chứa giá trị (0-based).</summary>
+        public int CatCol { get; set; }
+        public int ValCol { get; set; }
+
+        /// <summary>Dải dòng dữ liệu (0-based, tính cả hai đầu).</summary>
+        public int FirstRow { get; set; }
+        public int LastRow { get; set; }
+
+        /// <summary>Vùng neo biểu đồ trên sheet (0-based).</summary>
+        public int FromRow { get; set; }
+        public int ToRow { get; set; }
+        public int FromCol { get; set; }
+        public int ToCol { get; set; }
+
+        public IReadOnlyList<string> Categories { get; set; } = Array.Empty<string>();
+        public IReadOnlyList<double> Values { get; set; } = Array.Empty<double>();
+        public string NumberFormat { get; set; } = "#,##0";
     }
 
     /// <summary>
@@ -99,6 +138,7 @@ namespace QuanLyKhoWeb.Services
 
         private readonly List<ORow> _rows = new();
         private readonly List<string> _merges = new();
+        private readonly List<OChart> _charts = new();
         private readonly List<double> _widths;
         private readonly int _soCot;
         private readonly int _kyTrai;
@@ -178,28 +218,17 @@ namespace QuanLyKhoWeb.Services
 
         // ---------------------------------------------------------------- phần đầu báo cáo
         /// <param name="tieuDe">Tiêu đề lớn</param>
-        /// <param name="tenDonVi">Dòng đơn vị bên trái (vd: PHÒNG KINH DOANH - KHO VẬN)</param>
         /// <param name="thongTinPhamVi">Các cặp nhãn/giá trị, xếp 2 cột: lẻ bên trái, chẵn bên phải</param>
-        public void TieuDeHanhChinh(string tieuDe, string tenDonVi, params (string nhan, string giaTri)[] thongTinPhamVi)
+        public void TieuDeHanhChinh(string tieuDe, params (string nhan, string giaTri)[] thongTinPhamVi)
         {
             int cotPhai = CotKhoiPhai;
 
-            // Khối đầu: đơn vị (trái) — quốc hiệu (phải), mỗi bên merge để chữ không bị cắt
-            AddRow(new()
-            {
-                [0] = ("CỬA HÀNG QUẢN LÝ KHO", OStyle.Agency),
-                [cotPhai] = ("CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM", OStyle.AgencyRight)
-            });
-            Merge($"A{_r}:{Col(cotPhai - 1)}{_r}");
-            Merge($"{Col(cotPhai)}{_r}:{Col(_soCot - 1)}{_r}");
+            // Khối đầu: quốc hiệu và khẩu hiệu canh giữa toàn bảng, cỡ chữ lớn hơn phần thân.
+            AddRow(new() { [0] = ("CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM", OStyle.QuocHieu) }, 26);
+            Merge($"A{_r}:{Col(_soCot - 1)}{_r}");
 
-            AddRow(new()
-            {
-                [0] = (tenDonVi, OStyle.BoldLeft),
-                [cotPhai] = ("Độc lập - Tự do - Hạnh phúc", OStyle.MetaRight)
-            });
-            Merge($"A{_r}:{Col(cotPhai - 1)}{_r}");
-            Merge($"{Col(cotPhai)}{_r}:{Col(_soCot - 1)}{_r}");
+            AddRow(new() { [0] = ("Độc lập - Tự do - Hạnh phúc", OStyle.KhauHieu) }, 24);
+            Merge($"A{_r}:{Col(_soCot - 1)}{_r}");
 
             Empty();
 
@@ -336,14 +365,30 @@ namespace QuanLyKhoWeb.Services
 
         public byte[] Build() => ExcelWriter.Ghi(new List<OSheet> { ThanhSheet() });
 
+        /// <summary>Thêm một biểu đồ neo trên sheet hiện tại.</summary>
+        public void ThemBieuDo(OChart bieuDo) => _charts.Add(bieuDo);
+
+        /// <summary>Chừa dòng trống để biểu đồ không đè lên phần chữ ký/ghi chú phía dưới.</summary>
+        public void ChuaChoBieuDo(int soDong) => Empty(soDong);
+
         /// <summary>Chuyển builder hiện tại thành một sheet để ghép vào workbook nhiều sheet.</summary>
-        public OSheet ThanhSheet() => new()
+        public OSheet ThanhSheet()
         {
-            Ten = string.IsNullOrWhiteSpace(TenSheet) ? "BaoCao" : TenSheet,
-            Rows = _rows,
-            Widths = _widths,
-            Merges = _merges
-        };
+            // Tên sheet tối đa 31 ký tự theo chuẩn Excel; biểu đồ phải dùng đúng tên này
+            // trong công thức tham chiếu nên cắt ngay tại đây.
+            var ten = string.IsNullOrWhiteSpace(TenSheet) ? "BaoCao" : TenSheet;
+            if (ten.Length > 31) ten = ten.Substring(0, 31);
+            foreach (var c in _charts) c.SheetName = ten;
+
+            return new OSheet
+            {
+                Ten = ten,
+                Rows = _rows,
+                Widths = _widths,
+                Merges = _merges,
+                Charts = _charts
+            };
+        }
     }
 
     /// <summary>Ghi workbook OOXML tối giản: nhiều sheet + styles dùng chung.</summary>
@@ -353,28 +398,20 @@ namespace QuanLyKhoWeb.Services
 
         public static byte[] Ghi(IReadOnlyList<OSheet> dsSheet)
         {
-            static string ColLetter(int i)
-            {
-                var s = "";
-                i++;
-                while (i > 0)
-                {
-                    var m = (i - 1) % 26;
-                    s = (char)('A' + m) + s;
-                    i = (i - 1) / 26;
-                }
-                return s;
-            }
-
             if (dsSheet == null || dsSheet.Count == 0)
                 dsSheet = new List<OSheet> { new() };
 
             var sheetXmls = new List<string>();
+            var extraParts = new List<(string Path, string Xml)>();
+            var sheetRels = new Dictionary<int, string>();
+            var chartOverrides = new StringBuilder();
+            int drawingNo = 0, chartNo = 0;
+
             foreach (var sheet in dsSheet)
             {
                 var sb = new StringBuilder();
                 sb.Append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>");
-                sb.Append($"<worksheet {Ns}>");
+                sb.Append($"<worksheet {Ns} xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">");
                 int soCot = Math.Max(1, sheet.Widths.Count);
                 sb.Append($"<dimension ref=\"A1:{ColLetter(soCot - 1)}{Math.Max(1, sheet.Rows.Count)}\"/>");
                 sb.Append($"<sheetViews><sheetView showGridLines=\"1\"{(sheetXmls.Count == 0 ? " tabSelected=\"1\"" : "")} workbookViewId=\"0\"/></sheetViews>");
@@ -423,6 +460,47 @@ namespace QuanLyKhoWeb.Services
                 sb.Append("<printOptions horizontalCentered=\"1\"/>");
                 sb.Append("<pageMargins left=\"0.25\" right=\"0.25\" top=\"0.5\" bottom=\"0.5\" header=\"0.2\" footer=\"0.2\"/>");
                 sb.Append("<pageSetup paperSize=\"9\" orientation=\"landscape\" fitToWidth=\"1\" fitToHeight=\"0\"/>");
+
+                if (sheet.Charts.Count > 0)
+                {
+                    drawingNo++;
+                    var dxml = new StringBuilder();
+                    dxml.Append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>");
+                    dxml.Append("<xdr:wsDr xmlns:xdr=\"http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing\" ");
+                    dxml.Append("xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" ");
+                    dxml.Append("xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">");
+
+                    var drel = new StringBuilder();
+                    drel.Append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>");
+                    drel.Append("<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">");
+
+                    int relId = 1;
+                    foreach (var chart in sheet.Charts)
+                    {
+                        chartNo++;
+                        extraParts.Add(($"xl/charts/chart{chartNo}.xml", BieuDoXml(chart)));
+                        drel.Append($"<Relationship Id=\"rId{relId}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart\" Target=\"../charts/chart{chartNo}.xml\"/>");
+                        dxml.Append(NeoBieuDoXml(chart, relId, sheet));
+                        chartOverrides.Append($"<Override PartName=\"/xl/charts/chart{chartNo}.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.drawingml.chart+xml\"/>");
+                        relId++;
+                    }
+
+                    dxml.Append("</xdr:wsDr>");
+                    drel.Append("</Relationships>");
+
+                    extraParts.Add(($"xl/drawings/drawing{drawingNo}.xml", dxml.ToString()));
+                    extraParts.Add(($"xl/drawings/_rels/drawing{drawingNo}.xml.rels", drel.ToString()));
+                    chartOverrides.Append($"<Override PartName=\"/xl/drawings/drawing{drawingNo}.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.drawing+xml\"/>");
+
+                    sheetRels[sheetXmls.Count] =
+                        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>" +
+                        "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">" +
+                        $"<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing\" Target=\"../drawings/drawing{drawingNo}.xml\"/>" +
+                        "</Relationships>";
+
+                    sb.Append("<drawing r:id=\"rId1\"/>");
+                }
+
                 sb.Append("</worksheet>");
 
                 sheetXmls.Add(sb.ToString());
@@ -462,6 +540,7 @@ namespace QuanLyKhoWeb.Services
             ct.Append("<Override PartName=\"/xl/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml\"/>");
             ct.Append("<Override PartName=\"/docProps/core.xml\" ContentType=\"application/vnd.openxmlformats-package.core-properties+xml\"/>");
             ct.Append("<Override PartName=\"/docProps/app.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.extended-properties+xml\"/>");
+            ct.Append(chartOverrides);
             ct.Append("</Types>");
             var contentTypes = ct.ToString();
 
@@ -503,8 +582,127 @@ namespace QuanLyKhoWeb.Services
                 Them("xl/styles.xml", Styles);
                 for (int i = 0; i < sheetXmls.Count; i++)
                     Them($"xl/worksheets/sheet{i + 1}.xml", sheetXmls[i]);
+                foreach (var (path, xml) in extraParts)
+                    Them(path, xml);
+                foreach (var kv in sheetRels)
+                    Them($"xl/worksheets/_rels/sheet{kv.Key + 1}.xml.rels", kv.Value);
             }
             return ms.ToArray();
+        }
+
+        private static string ColLetter(int i)
+        {
+            var s = "";
+            i++;
+            while (i > 0)
+            {
+                var m = (i - 1) % 26;
+                s = (char)('A' + m) + s;
+                i = (i - 1) / 26;
+            }
+            return s;
+        }
+
+        /// <summary>Neo biểu đồ vào vùng ô (twoCellAnchor) và trỏ tới chart part.</summary>
+        private static string NeoBieuDoXml(OChart ch, int relId, OSheet sheet)
+        {
+            // Kích thước thật (EMU) tính từ bề rộng cột và chiều cao dòng của sheet,
+            // để trình xem không neo biểu đồ về 0×0 khi đọc thẻ xfrm.
+            static int EmuTuCot(double rong) => (int)Math.Round((7 * rong + 5) * 9525);
+            const int ChieuCaoDong = 20; // px, khớp defaultRowHeight = 15pt của sheet
+            long cx = 0;
+            for (int c = ch.FromCol; c <= ch.ToCol && c < sheet.Widths.Count; c++)
+                cx += EmuTuCot(sheet.Widths[c]);
+            if (cx <= 0) cx = EmuTuCot(14) * Math.Max(1, ch.ToCol - ch.FromCol + 1);
+            long cy = (long)(ch.ToRow - ch.FromRow + 1) * ChieuCaoDong * 9525;
+
+            var sb = new StringBuilder();
+            sb.Append("<xdr:twoCellAnchor editAs=\"oneCell\">");
+            sb.Append($"<xdr:from><xdr:col>{ch.FromCol}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>{ch.FromRow}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>");
+            sb.Append($"<xdr:to><xdr:col>{ch.ToCol}</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>{ch.ToRow}</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>");
+            sb.Append("<xdr:graphicFrame macro=\"\">");
+            sb.Append($"<xdr:nvGraphicFramePr><xdr:cNvPr id=\"{100 + relId}\" name=\"Chart {relId}\"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr>");
+            sb.Append($"<xdr:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"{cx}\" cy=\"{cy}\"/></xdr:xfrm>");
+            sb.Append("<a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/chart\">");
+            sb.Append($"<c:chart xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\" r:id=\"rId{relId}\"/>");
+            sb.Append("</a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:twoCellAnchor>");
+            return sb.ToString();
+        }
+
+        /// <summary>Sinh chart1.xml cho biểu đồ tròn/đường, tham chiếu ô của sheet + cache dữ liệu.</summary>
+        private static string BieuDoXml(OChart ch)
+        {
+            var sheetRef = "'" + (ch.SheetName ?? "").Replace("'", "''") + "'";
+            string Ref(int col, int row) => $"{sheetRef}!${ColLetter(col)}${row + 1}";
+            var catRef = $"{sheetRef}!${ColLetter(ch.CatCol)}${ch.FirstRow + 1}:${ColLetter(ch.CatCol)}${ch.LastRow + 1}";
+            var valRef = $"{sheetRef}!${ColLetter(ch.ValCol)}${ch.FirstRow + 1}:${ColLetter(ch.ValCol)}${ch.LastRow + 1}";
+            var nameRef = ch.FirstRow > 0 ? Ref(ch.ValCol, ch.FirstRow - 1) : Ref(ch.ValCol, ch.FirstRow);
+            var fmt = SecurityElement.Escape(ch.NumberFormat);
+
+            var catCache = new StringBuilder($"<c:strCache><c:ptCount val=\"{ch.Categories.Count}\"/>");
+            for (int i = 0; i < ch.Categories.Count; i++)
+                catCache.Append($"<c:pt idx=\"{i}\"><c:v>{SecurityElement.Escape(ch.Categories[i])}</c:v></c:pt>");
+            catCache.Append("</c:strCache>");
+
+            var valCache = new StringBuilder($"<c:numCache><c:formatCode>{fmt}</c:formatCode><c:ptCount val=\"{ch.Values.Count}\"/>");
+            for (int i = 0; i < ch.Values.Count; i++)
+                valCache.Append($"<c:pt idx=\"{i}\"><c:v>{ch.Values[i].ToString("0.##########", CultureInfo.InvariantCulture)}</c:v></c:pt>");
+            valCache.Append("</c:numCache>");
+
+            var ser = new StringBuilder();
+            ser.Append("<c:ser><c:idx val=\"0\"/><c:order val=\"0\"/>");
+            ser.Append($"<c:tx><c:strRef><c:f>{SecurityElement.Escape(nameRef)}</c:f><c:strCache><c:ptCount val=\"1\"/><c:pt idx=\"0\"><c:v>{SecurityElement.Escape(ch.SeriesName)}</c:v></c:pt></c:strCache></c:strRef></c:tx>");
+            if (ch.Kind == OChartKind.Line)
+            {
+                ser.Append("<c:spPr><a:ln w=\"28575\" cap=\"rnd\"><a:solidFill><a:srgbClr val=\"1F6FEB\"/></a:solidFill><a:round/></a:ln></c:spPr>");
+                ser.Append("<c:marker><c:symbol val=\"circle\"/><c:size val=\"6\"/><c:spPr><a:solidFill><a:srgbClr val=\"1F6FEB\"/></a:solidFill><a:ln w=\"9525\"><a:solidFill><a:srgbClr val=\"FFFFFF\"/></a:solidFill></a:ln></c:spPr></c:marker>");
+            }
+            ser.Append($"<c:cat><c:strRef><c:f>{SecurityElement.Escape(catRef)}</c:f>{catCache}</c:strRef></c:cat>");
+            ser.Append($"<c:val><c:numRef><c:f>{SecurityElement.Escape(valRef)}</c:f>{valCache}</c:numRef></c:val>");
+            if (ch.Kind == OChartKind.Line) ser.Append("<c:smooth val=\"0\"/>");
+            ser.Append("</c:ser>");
+
+            var plot = new StringBuilder();
+            if (ch.Kind == OChartKind.Pie)
+            {
+                plot.Append("<c:pieChart><c:varyColors val=\"1\"/>");
+                plot.Append(ser);
+                plot.Append("<c:dLbls><c:showLegendKey val=\"0\"/><c:showVal val=\"0\"/><c:showCatName val=\"0\"/>");
+                plot.Append("<c:showSerName val=\"0\"/><c:showPercent val=\"1\"/><c:showBubbleSize val=\"0\"/></c:dLbls>");
+                plot.Append("<c:firstSliceAng val=\"0\"/></c:pieChart>");
+            }
+            else
+            {
+                plot.Append("<c:lineChart><c:grouping val=\"standard\"/><c:varyColors val=\"0\"/>");
+                plot.Append(ser);
+                plot.Append("<c:marker val=\"1\"/><c:axId val=\"111111111\"/><c:axId val=\"222222222\"/></c:lineChart>");
+                plot.Append("<c:catAx><c:axId val=\"111111111\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling>");
+                plot.Append("<c:delete val=\"0\"/><c:axPos val=\"b\"/><c:numFmt formatCode=\"General\" sourceLinked=\"1\"/>");
+                plot.Append("<c:majorTickMark val=\"none\"/><c:minorTickMark val=\"none\"/><c:tickLblPos val=\"nextTo\"/>");
+                plot.Append("<c:crossAx val=\"222222222\"/><c:crosses val=\"autoZero\"/><c:auto val=\"1\"/><c:lblAlgn val=\"ctr\"/>");
+                plot.Append("<c:lblOffset val=\"100\"/><c:noMultiLvlLbl val=\"0\"/></c:catAx>");
+                plot.Append("<c:valAx><c:axId val=\"222222222\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling>");
+                plot.Append("<c:delete val=\"0\"/><c:axPos val=\"l\"/><c:majorGridlines/>");
+                plot.Append($"<c:numFmt formatCode=\"{fmt}\" sourceLinked=\"0\"/>");
+                plot.Append("<c:majorTickMark val=\"out\"/><c:minorTickMark val=\"none\"/><c:tickLblPos val=\"nextTo\"/>");
+                plot.Append("<c:crossAx val=\"111111111\"/><c:crosses val=\"autoZero\"/><c:crossBetween val=\"between\"/></c:valAx>");
+            }
+
+            var sb = new StringBuilder();
+            sb.Append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>");
+            sb.Append("<c:chartSpace xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\" ");
+            sb.Append("xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" ");
+            sb.Append("xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">");
+            sb.Append("<c:roundedCorners val=\"0\"/><c:chart>");
+            sb.Append("<c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz=\"1100\" b=\"1\"/></a:pPr>");
+            sb.Append($"<a:r><a:rPr lang=\"vi-VN\" sz=\"1100\" b=\"1\"/><a:t>{SecurityElement.Escape(ch.Title)}</a:t></a:r></a:p></c:rich></c:tx>");
+            sb.Append("<c:overlay val=\"0\"/></c:title><c:autoTitleDeleted val=\"0\"/>");
+            sb.Append("<c:plotArea><c:layout/>");
+            sb.Append(plot);
+            sb.Append("<c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr></c:plotArea>");
+            sb.Append("<c:legend><c:legendPos val=\"r\"/><c:overlay val=\"0\"/></c:legend>");
+            sb.Append("<c:plotVisOnly val=\"1\"/><c:dispBlanksAs val=\"gap\"/></c:chart></c:chartSpace>");
+            return sb.ToString();
         }
 
         private const string Styles = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>" +
@@ -515,7 +713,7 @@ namespace QuanLyKhoWeb.Services
             "<numFmt numFmtId=\"166\" formatCode=\"#,##0\"/>" +
             "<numFmt numFmtId=\"167\" formatCode=\"0\"/>" +
             "</numFmts>" +
-            "<fonts count=\"7\">" +
+            "<fonts count=\"8\">" +
             "<font><sz val=\"10\"/><name val=\"Times New Roman\"/></font>" +
             "<font><b/><sz val=\"10\"/><name val=\"Times New Roman\"/></font>" +
             "<font><b/><sz val=\"14\"/><name val=\"Times New Roman\"/></font>" +
@@ -523,6 +721,7 @@ namespace QuanLyKhoWeb.Services
             "<font><b/><sz val=\"9.5\"/><name val=\"Times New Roman\"/></font>" +
             "<font><b/><sz val=\"11\"/><name val=\"Times New Roman\"/></font>" +
             "<font><sz val=\"9\"/><name val=\"Times New Roman\"/></font>" +
+            "<font><b/><i/><sz val=\"13\"/><name val=\"Times New Roman\"/></font>" +
             "</fonts>" +
             "<fills count=\"3\"><fill><patternFill patternType=\"none\"/></fill>" +
             "<fill><patternFill patternType=\"gray125\"/></fill>" +
@@ -535,7 +734,7 @@ namespace QuanLyKhoWeb.Services
             "<top style=\"medium\"><color rgb=\"FF000000\"/></top><bottom style=\"double\"><color rgb=\"FF000000\"/></bottom><diagonal/></border>" +
             "</borders>" +
             "<cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs>" +
-            "<cellXfs count=\"29\">" +
+            "<cellXfs count=\"30\">" +
             "<xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/>" +
             "<xf numFmtId=\"0\" fontId=\"2\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyFont=\"1\" applyAlignment=\"1\"><alignment horizontal=\"center\" vertical=\"center\"/></xf>" +
             "<xf numFmtId=\"0\" fontId=\"4\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyFont=\"1\" applyAlignment=\"1\"><alignment horizontal=\"left\" vertical=\"center\"/></xf>" +
@@ -578,6 +777,8 @@ namespace QuanLyKhoWeb.Services
             "<xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyAlignment=\"1\"><alignment horizontal=\"left\" vertical=\"center\"/></xf>" +
             // 28 CenterBoldPlain — tiêu đề ô chữ ký: đậm, canh giữa, không khung
             "<xf numFmtId=\"0\" fontId=\"1\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyFont=\"1\" applyAlignment=\"1\"><alignment horizontal=\"center\" vertical=\"center\"/></xf>" +
+            // 29 KhauHieu — khẩu hiệu canh giữa, đậm nghiêng 13
+            "<xf numFmtId=\"0\" fontId=\"7\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyFont=\"1\" applyAlignment=\"1\"><alignment horizontal=\"center\" vertical=\"center\"/></xf>" +
             "</cellXfs>" +
             "<cellStyles count=\"1\"><cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/></cellStyles>" +
             "</styleSheet>";

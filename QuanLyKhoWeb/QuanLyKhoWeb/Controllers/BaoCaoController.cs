@@ -30,7 +30,7 @@ namespace QuanLyKhoWeb.Controllers
         // =====================================================================
         public async Task<IActionResult> Index(int? nam, string xem = "doanhthu", int? thang = null, int page = 1, string? search = null)
         {
-            if (!new[] { "doanhthu", "donhang", "top" }.Contains(xem)) xem = "doanhthu";
+            if (!new[] { "doanhthu", "donhang", "top", "trahang" }.Contains(xem)) xem = "doanhthu";
             if (page < 1) page = 1;
 
             var context = await XayDungBaoCaoAsync(xem, nam, thang);
@@ -54,13 +54,18 @@ namespace QuanLyKhoWeb.Controllers
                 context.TopSanPham = context.TopSanPham
                     .Where(p => Khop(p.TenSanPham, p.MaCodeSku))
                     .ToList();
+                context.DonTraChiTiet = context.DonTraChiTiet
+                    .Where(d => Khop(d.MaCodeDonHang, d.KhachHang, d.DienThoai, d.NhanVien, d.LyDoTra, d.SanPham))
+                    .ToList();
             }
 
-            // KPI của 3 chế độ dùng cho các nút chọn chế độ (tính trên toàn năm, không theo từ khóa)
+            // KPI của các chế độ dùng cho các nút chọn chế độ (tính trên toàn năm, không theo từ khóa)
             ViewBag.KpiDoanhThu = context.DoanhThuCaNam;
             ViewBag.KpiSoDon = context.SoDonCaNam;
             ViewBag.KpiTopSoSP = kpiTopSoSP;
             ViewBag.KpiTopSoLuong = kpiTopSoLuong;
+            ViewBag.KpiDonTra = context.SoDonTraCaNam;
+            ViewBag.KpiTienHoan = context.TienHoanCaNam;
 
             ViewBag.CheDo = xem;
             ViewBag.Nam = context.Nam;
@@ -80,7 +85,7 @@ namespace QuanLyKhoWeb.Controllers
         public async Task<IActionResult> XuatExcel(string xem = "doanhthu", int? nam = null, int? thang = null,
             int? quy = null, string? ky = null)
         {
-            if (!new[] { "doanhthu", "donhang", "top" }.Contains(xem)) xem = "doanhthu";
+            if (!new[] { "doanhthu", "donhang", "top", "trahang" }.Contains(xem)) xem = "doanhthu";
 
             // ky = quy | thang | nam. Nếu link cũ không truyền ky thì suy ra từ tham số có sẵn.
             var cheDoKy = (ky ?? "").Trim().ToLowerInvariant();
@@ -145,10 +150,21 @@ namespace QuanLyKhoWeb.Controllers
             // ---- Top sản phẩm trong năm ----
             vm.TopSanPham = await LayTopSanPhamAsync(namChon);
 
+            // ---- Trả hàng 12 tháng ----
+            vm.TraHangThang = await TinhTraHang12ThangAsync(namChon);
+            vm.SoDonTraCaNam = vm.TraHangThang.Sum(x => x.SoDonTra);
+            vm.SoLuongTraCaNam = vm.TraHangThang.Sum(x => x.SoLuongTra);
+            vm.TienHoanCaNam = vm.TraHangThang.Sum(x => x.TienHoan);
+
             if (thangChon is int t)
             {
-                vm.DonHangChiTiet = await LayDonHangTrongThangAsync(namChon, t, xem == "doanhthu" && !layChiTiet);
+                // Chế độ Trả hàng dùng danh sách đơn trả (lọc theo ngày trả),
+                // các chế độ khác giữ nguyên phạm vi cũ (lọc theo ngày đặt).
                 vm.PhieuNhapChiTiet = await LayPhieuNhapTrongThangAsync(namChon, t);
+                if (xem == "trahang")
+                    vm.DonTraChiTiet = await LayDonTraTrongThangAsync(namChon, t);
+                else
+                    vm.DonHangChiTiet = await LayDonHangTrongThangAsync(namChon, t, xem == "doanhthu" && !layChiTiet);
             }
             else if (layChiTiet && xem == "top")
             {
@@ -275,8 +291,69 @@ namespace QuanLyKhoWeb.Controllers
             }).ToList();
         }
 
+        // ---------------------------------------------------------------- trả hàng
+        private async Task<List<ThangTraHangVm>> TinhTraHang12ThangAsync(int namChon)
+        {
+            var tuNgay = new DateTime(namChon, 1, 1);
+            var denNgay = new DateTime(namChon + 1, 1, 1);
+
+            // Lấy đơn đã trả trong năm rồi cộng theo tháng của ngày trả.
+            var donTra = await _context.DonHangs
+                .AsNoTracking()
+                .Include(d => d.ChiTietDonHangs)
+                .Where(d => d.TrangThai == "DA_TRA" && d.NgayTra >= tuNgay && d.NgayTra < denNgay)
+                .ToListAsync();
+
+            var list = new List<ThangTraHangVm>();
+            for (int m = 1; m <= 12; m++)
+            {
+                var cuaThang = donTra.Where(d => d.NgayTra!.Value.Month == m).ToList();
+                list.Add(new ThangTraHangVm
+                {
+                    Thang = m,
+                    SoDonTra = cuaThang.Count,
+                    SoLuongTra = cuaThang.Sum(d => d.ChiTietDonHangs.Sum(c => c.SoLuong)),
+                    TienHoan = cuaThang.Sum(d => d.ThanhTien)
+                });
+            }
+            return list;
+        }
+
+        // Chi tiết đơn trả của một tháng (thang = null: cả năm).
+        private async Task<List<DonTraVm>> LayDonTraTrongThangAsync(int namChon, int? thang)
+        {
+            var tu = new DateTime(namChon, thang ?? 1, 1);
+            var den = thang.HasValue ? tu.AddMonths(1) : new DateTime(namChon + 1, 1, 1);
+
+            var donTra = await _context.DonHangs
+                .AsNoTracking()
+                .Include(d => d.ChiTietDonHangs)
+                    .ThenInclude(c => c.MaSkuNavigation)
+                        .ThenInclude(s => s!.MaMauSanPhamNavigation)
+                .Include(d => d.MaNhanVienNavigation)
+                .Where(d => d.TrangThai == "DA_TRA" && d.NgayTra >= tu && d.NgayTra < den)
+                .OrderBy(d => d.NgayTra)
+                .ToListAsync();
+
+            return donTra.Select(d => new DonTraVm
+            {
+                MaDonHang = d.MaDonHang,
+                MaCodeDonHang = d.MaCodeDonHang,
+                NgayTra = d.NgayTra ?? DateTime.MinValue,
+                KhachHang = d.TenKhachHangGiao ?? "—",
+                DienThoai = d.SdtKhachHangGiao ?? "—",
+                NhanVien = d.MaNhanVienNavigation?.HoTen ?? "—",
+                SoLuong = d.ChiTietDonHangs.Sum(c => c.SoLuong),
+                TienHoan = d.ThanhTien,
+                LyDoTra = string.IsNullOrWhiteSpace(d.LyDoTra) ? "—" : d.LyDoTra.Trim(),
+                SanPham = string.Join(", ", d.ChiTietDonHangs
+                    .Select(c => c.MaSkuNavigation?.MaMauSanPhamNavigation?.TenSanPham ?? c.MaSkuNavigation?.MaCodeSku ?? "—")
+                    .Distinct())
+            }).ToList();
+        }
+
         // ---------------------------------------------------------------- chi tiết tháng
-        private async Task<List<DonHangChiTietVm>> LayDonHangTrongThangAsync(int namChon, int? thang, bool chiDonHoanTat = false)
+        private async Task<List<DonHangChiTietVm>> LayDonHangTrongThangAsync(int namChon, int? thang, bool chiDonHoanTat = false, bool chiDonDaTra = false)
         {
             var tu = new DateTime(namChon, thang ?? 1, 1);
             var den = thang.HasValue ? tu.AddMonths(1) : new DateTime(namChon + 1, 1, 1);
@@ -288,7 +365,8 @@ namespace QuanLyKhoWeb.Controllers
                         .ThenInclude(s => s!.MaMauSanPhamNavigation)
                 .Include(d => d.MaNhanVienNavigation)
                 .Where(d => d.NgayDatHang >= tu && d.NgayDatHang < den
-                     && (!chiDonHoanTat || d.TrangThai == "COMPLETED"))
+                     && (!chiDonHoanTat || d.TrangThai == "COMPLETED")
+                     && (!chiDonDaTra || d.TrangThai == "DA_TRA"))
                 .OrderBy(d => d.NgayDatHang)
                 .ToListAsync();
 

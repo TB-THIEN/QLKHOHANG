@@ -37,7 +37,12 @@ namespace QuanLyKhoWeb.Controllers
                 dsSheet.Add(DungTongHop(vm));
 
             if (vm.Thang is int thang)
-                dsSheet.Add(DungChiTietThang(vm, thang));
+            {
+                if (vm.CheDo == "trahang")
+                    dsSheet.Add(DungChiTietTraThang(vm, thang));
+                else
+                    dsSheet.Add(DungChiTietThang(vm, thang));
+            }
 
             return ExcelWriter.Ghi(dsSheet);
         }
@@ -47,34 +52,39 @@ namespace QuanLyKhoWeb.Controllers
         // =====================================================================
         private static OSheet DungTongHop(BaoCaoVm vm)
         {
-            var b = new ExcelReportBuilder(new double[] { 15, 12, 17, 15, 13, 17, 14 }, "VNĐ")
+            var b = new ExcelReportBuilder(new double[] { 15, 12, 17, 15, 13, 17, 14, 10, 10, 16 }, "VNĐ")
             {
                 TenSheet = $"Tổng hợp 12 tháng {vm.Nam}"
             };
 
             var tongDon = vm.DoanhThuThang.Sum(x => x.SoDon);
             var tongHang = vm.DoanhThuThang.Sum(x => x.TongSoHang);
+            var tongDonTra = vm.TraHangThang.Sum(x => x.SoDonTra);
+            var tongHangTra = vm.TraHangThang.Sum(x => x.SoLuongTra);
             var tbDon = tongDon > 0 ? vm.DoanhThuCaNam / tongDon : 0m;
 
             b.TieuDeHanhChinh(
                 $"BÁO CÁO TỔNG HỢP KINH DOANH NĂM {vm.Nam}",
-                "PHÒNG KINH DOANH - KHO VẬN",
                 ("Kỳ báo cáo", $"12 tháng năm {vm.Nam}"),
                 ("Tổng doanh thu", vm.DoanhThuCaNam.ToString("N0", Vi) + " đ"),
                 ("Tổng số đơn", tongDon.ToString("N0", Vi) + " đơn"),
                 ("Tổng số hàng", tongHang.ToString("N0", Vi) + " sản phẩm"),
-                ("Doanh thu bình quân/đơn", tbDon.ToString("N0", Vi) + " đ"));
+                ("Doanh thu bình quân/đơn", tbDon.ToString("N0", Vi) + " đ"),
+                ("Tổng đơn trả", tongDonTra.ToString("N0", Vi) + " đơn"),
+                ("Tiền hoàn khách", vm.TienHoanCaNam.ToString("N0", Vi) + " đ"));
 
             b.AddRow(new() { [0] = ($"Bảng tổng hợp 12 tháng", OStyle.BoldLeft) });
             b.Merge($"A{b.DongHienTai}:{b.Col(b.SoCot - 1)}{b.DongHienTai}");
             b.Empty();
-            b.Header(new[] { "Tháng", "Số đơn", "Tổng số hàng", "Doanh thu", "Tỷ trọng", "Lũy kế", "TB/đơn" });
+            b.Header(new[] { "Tháng", "Số đơn", "Tổng số hàng", "Doanh thu", "Tỷ trọng", "Lũy kế", "TB/đơn", "Đơn trả", "SL trả", "Tiền hoàn" });
 
+            int dongDau = b.DongHienTai;
             decimal luyKe = 0;
             foreach (var t in vm.DoanhThuThang)
             {
                 luyKe += t.DoanhThu;
                 var tyTrong = vm.DoanhThuCaNam > 0 ? Math.Round(t.DoanhThu / vm.DoanhThuCaNam * 100, 1) : 0m;
+                var tra = vm.TraHangThang.FirstOrDefault(x => x.Thang == t.Thang);
                 b.AddRow(new()
                 {
                     [0] = ($"Tháng {t.Thang}", OStyle.TextCenter),
@@ -83,9 +93,13 @@ namespace QuanLyKhoWeb.Controllers
                     [3] = ((double)t.DoanhThu, OStyle.Money),
                     [4] = ((double)(tyTrong / 100m), OStyle.Percent),
                     [5] = ((double)luyKe, OStyle.Money),
-                    [6] = (t.SoDon > 0 ? (double)(t.DoanhThu / t.SoDon) : 0d, OStyle.Money)
+                    [6] = (t.SoDon > 0 ? (double)(t.DoanhThu / t.SoDon) : 0d, OStyle.Money),
+                    [7] = (tra?.SoDonTra ?? 0, OStyle.Integer),
+                    [8] = (tra?.SoLuongTra ?? 0, OStyle.Integer),
+                    [9] = ((double)(tra?.TienHoan ?? 0m), OStyle.Money)
                 });
             }
+            int dongCuoi = b.DongHienTai - 1;
 
             b.AddRow(new()
             {
@@ -95,12 +109,89 @@ namespace QuanLyKhoWeb.Controllers
                 [3] = ((double)vm.DoanhThuCaNam, OStyle.MoneyTotal),
                 [4] = (1d, OStyle.PercentTotal),
                 [5] = ((double)vm.DoanhThuCaNam, OStyle.MoneyTotal),
-                [6] = ((double)tbDon, OStyle.MoneyTotal)
+                [6] = ((double)tbDon, OStyle.MoneyTotal),
+                [7] = (tongDonTra, OStyle.IntegerTotal),
+                [8] = (tongHangTra, OStyle.IntegerTotal),
+                [9] = ((double)vm.TienHoanCaNam, OStyle.MoneyTotal)
             });
 
             b.GhiChuNguon("Cơ sở dữ liệu bán hàng nội bộ, số liệu chốt đến thời điểm xuất file.");
+
+            // Biểu đồ nằm ngay dưới bảng, phía trên khối chữ ký.
+            ThemBieuDoDoanhThu(b, "BIỂU ĐỒ DOANH THU NĂM " + vm.Nam, dongDau, dongCuoi,
+                vm.DoanhThuThang.Select(t => $"Tháng {t.Thang}").ToList(),
+                vm.DoanhThuThang.Select(t => (double)t.DoanhThu).ToList(),
+                $"Tỷ trọng doanh thu theo tháng · năm {vm.Nam}",
+                $"Doanh thu theo tháng · năm {vm.Nam}");
+
             b.ChuKy("NGƯỜI LẬP BÁO CÁO", "TRƯỞNG PHÒNG KINH DOANH");
+
             return b.ThanhSheet();
+        }
+
+        /// <summary>
+        /// Đặt 2 biểu đồ cạnh nhau ngay dưới bảng số liệu: biểu đồ tròn thể hiện
+        /// tỷ trọng doanh thu từng tháng, biểu đồ đường thể hiện xu hướng doanh thu.
+        /// Dữ liệu trỏ vào chính các ô của bảng nên sửa số trong Excel là biểu đồ đổi theo.
+        /// </summary>
+        /// <param name="b">Builder của sheet đang dựng</param>
+        /// <param name="tieuDe">Tiêu đề chung in phía trên 2 biểu đồ</param>
+        /// <param name="dongDau">Dòng đầu tiên của bảng số liệu (0-based)</param>
+        /// <param name="dongCuoi">Dòng cuối cùng của bảng số liệu (0-based)</param>
+        /// <param name="nhan">Nhãn trục hoành / chú giải</param>
+        /// <param name="giaTri">Giá trị doanh thu theo đúng thứ tự dòng của bảng</param>
+        private static void ThemBieuDoDoanhThu(ExcelReportBuilder b, string tieuDe, int dongDau, int dongCuoi,
+            List<string> nhan, List<double> giaTri, string tieuDeTron, string tieuDeDuong)
+        {
+            b.Empty(2);
+            b.AddRow(new() { [0] = (tieuDe, OStyle.BoldLeft) });
+            b.Merge($"A{b.DongHienTai}:{b.Col(Math.Min(b.SoCot - 1, 9))}{b.DongHienTai}");
+            b.Empty();
+
+            // Chừa 22 dòng cho biểu đồ để phần chữ ký/ghi chú (nếu in) không bị đè.
+            int dongAnh = b.DongHienTai;
+            b.ChuaChoBieuDo(22);
+
+            // Cột 0 = nhãn tháng, cột 3 = doanh thu (đúng bố cục bảng tổng hợp).
+            const int cotNhan = 0;
+            const int cotGiaTri = 3;
+            int soCotMoiBieuDo = Math.Max(4, b.SoCot / 2);
+
+            b.ThemBieuDo(new OChart
+            {
+                Kind = OChartKind.Pie,
+                Title = tieuDeTron,
+                SeriesName = "Doanh thu",
+                CatCol = cotNhan,
+                ValCol = cotGiaTri,
+                FirstRow = dongDau,
+                LastRow = dongCuoi,
+                FromRow = dongAnh,
+                ToRow = dongAnh + 20,
+                FromCol = 0,
+                ToCol = soCotMoiBieuDo - 1,
+                Categories = nhan,
+                Values = giaTri,
+                NumberFormat = "#,##0"
+            });
+
+            b.ThemBieuDo(new OChart
+            {
+                Kind = OChartKind.Line,
+                Title = tieuDeDuong,
+                SeriesName = "Doanh thu",
+                CatCol = cotNhan,
+                ValCol = cotGiaTri,
+                FirstRow = dongDau,
+                LastRow = dongCuoi,
+                FromRow = dongAnh,
+                ToRow = dongAnh + 20,
+                FromCol = soCotMoiBieuDo,
+                ToCol = Math.Min(b.SoCot - 1, soCotMoiBieuDo * 2 - 1),
+                Categories = nhan,
+                Values = giaTri,
+                NumberFormat = "#,##0"
+            });
         }
 
         // =====================================================================
@@ -115,7 +206,7 @@ namespace QuanLyKhoWeb.Controllers
                 .OrderBy(t => t.Thang)
                 .ToList();
 
-            var b = new ExcelReportBuilder(new double[] { 15, 12, 17, 15, 13, 17, 14 }, "VNĐ")
+            var b = new ExcelReportBuilder(new double[] { 15, 12, 17, 15, 13, 17, 14, 10, 10, 16 }, "VNĐ")
             {
                 TenSheet = $"Tổng hợp quý {quy} năm {vm.Nam}"
             };
@@ -123,27 +214,36 @@ namespace QuanLyKhoWeb.Controllers
             var tongDon = cacThang.Sum(x => x.SoDon);
             var tongHang = cacThang.Sum(x => x.TongSoHang);
             var tongDoanhThu = cacThang.Sum(x => x.DoanhThu);
+            var tongDonTra = vm.TraHangThang
+                .Where(x => x.Thang >= thangDau && x.Thang <= thangCuoi).Sum(x => x.SoDonTra);
+            var tongHangTra = vm.TraHangThang
+                .Where(x => x.Thang >= thangDau && x.Thang <= thangCuoi).Sum(x => x.SoLuongTra);
+            var tongTienHoan = vm.TraHangThang
+                .Where(x => x.Thang >= thangDau && x.Thang <= thangCuoi).Sum(x => x.TienHoan);
             var tbDon = tongDon > 0 ? tongDoanhThu / tongDon : 0m;
 
             b.TieuDeHanhChinh(
                 $"BÁO CÁO TỔNG HỢP KINH DOANH QUÝ {quy} NĂM {vm.Nam}",
-                "PHÒNG KINH DOANH - KHO VẬN",
                 ("Kỳ báo cáo", $"Quý {quy}/{vm.Nam} (tháng {thangDau} - {thangCuoi})"),
                 ("Tổng doanh thu", tongDoanhThu.ToString("N0", Vi) + " đ"),
                 ("Tổng số đơn", tongDon.ToString("N0", Vi) + " đơn"),
                 ("Tổng số hàng", tongHang.ToString("N0", Vi) + " sản phẩm"),
-                ("Doanh thu bình quân/đơn", tbDon.ToString("N0", Vi) + " đ"));
+                ("Doanh thu bình quân/đơn", tbDon.ToString("N0", Vi) + " đ"),
+                ("Tổng đơn trả", tongDonTra.ToString("N0", Vi) + " đơn"),
+                ("Tiền hoàn khách", tongTienHoan.ToString("N0", Vi) + " đ"));
 
             b.AddRow(new() { [0] = ($"Bảng tổng hợp quý {quy} năm {vm.Nam}", OStyle.BoldLeft) });
             b.Merge($"A{b.DongHienTai}:{b.Col(b.SoCot - 1)}{b.DongHienTai}");
             b.Empty();
-            b.Header(new[] { "Tháng", "Số đơn", "Tổng số hàng", "Doanh thu", "Tỷ trọng", "Lũy kế", "TB/đơn" });
+            b.Header(new[] { "Tháng", "Số đơn", "Tổng số hàng", "Doanh thu", "Tỷ trọng", "Lũy kế", "TB/đơn", "Đơn trả", "SL trả", "Tiền hoàn" });
 
+            int dongDauBang = b.DongHienTai;
             decimal luyKe = 0;
             foreach (var t in cacThang)
             {
                 luyKe += t.DoanhThu;
                 var tyTrong = tongDoanhThu > 0 ? Math.Round(t.DoanhThu / tongDoanhThu * 100, 1) : 0m;
+                var tra = vm.TraHangThang.FirstOrDefault(x => x.Thang == t.Thang);
                 b.AddRow(new()
                 {
                     [0] = ($"Tháng {t.Thang}", OStyle.TextCenter),
@@ -152,9 +252,13 @@ namespace QuanLyKhoWeb.Controllers
                     [3] = ((double)t.DoanhThu, OStyle.Money),
                     [4] = ((double)(tyTrong / 100m), OStyle.Percent),
                     [5] = ((double)luyKe, OStyle.Money),
-                    [6] = (t.SoDon > 0 ? (double)(t.DoanhThu / t.SoDon) : 0d, OStyle.Money)
+                    [6] = (t.SoDon > 0 ? (double)(t.DoanhThu / t.SoDon) : 0d, OStyle.Money),
+                    [7] = (tra?.SoDonTra ?? 0, OStyle.Integer),
+                    [8] = (tra?.SoLuongTra ?? 0, OStyle.Integer),
+                    [9] = ((double)(tra?.TienHoan ?? 0m), OStyle.Money)
                 });
             }
+            int dongCuoiBang = b.DongHienTai - 1;
 
             // Dòng tổng hợp quý nằm ở cuối bảng, cộng lại đúng 3 tháng bên trên.
             b.AddRow(new()
@@ -165,11 +269,22 @@ namespace QuanLyKhoWeb.Controllers
                 [3] = ((double)tongDoanhThu, OStyle.MoneyTotal),
                 [4] = (1d, OStyle.PercentTotal),
                 [5] = ((double)tongDoanhThu, OStyle.MoneyTotal),
-                [6] = ((double)tbDon, OStyle.MoneyTotal)
+                [6] = ((double)tbDon, OStyle.MoneyTotal),
+                [7] = (tongDonTra, OStyle.IntegerTotal),
+                [8] = (tongHangTra, OStyle.IntegerTotal),
+                [9] = ((double)tongTienHoan, OStyle.MoneyTotal)
             });
 
             b.GhiChuNguon("Cơ sở dữ liệu bán hàng nội bộ, số liệu chốt đến thời điểm xuất file.");
+
+            ThemBieuDoDoanhThu(b, $"BIỂU ĐỒ DOANH THU QUÝ {quy} NĂM {vm.Nam}", dongDauBang, dongCuoiBang,
+                cacThang.Select(t => $"Tháng {t.Thang}").ToList(),
+                cacThang.Select(t => (double)t.DoanhThu).ToList(),
+                $"Tỷ trọng doanh thu theo tháng · quý {quy}/{vm.Nam}",
+                $"Doanh thu theo tháng · quý {quy}/{vm.Nam}");
+
             b.ChuKy("NGƯỜI LẬP BÁO CÁO", "TRƯỞNG PHÒNG KINH DOANH");
+
             return b.ThanhSheet();
         }
 
@@ -192,7 +307,6 @@ namespace QuanLyKhoWeb.Controllers
 
             b.TieuDeHanhChinh(
                 $"CHI TIẾT ĐƠN HÀNG THÁNG {thang}/{vm.Nam}",
-                "PHÒNG KINH DOANH - KHO VẬN",
                 ("Kỳ báo cáo", $"Tháng {thang}/{vm.Nam}"),
                 ("Số đơn phát sinh", dsDon.Count.ToString("N0", Vi) + " đơn"),
                 ("Số đơn hoàn tất", donHoanTat.Count.ToString("N0", Vi) + " đơn"),
@@ -285,6 +399,76 @@ namespace QuanLyKhoWeb.Controllers
                     [5] = ("", OStyle.TotalLeft),
                     [6] = (vm.PhieuNhapChiTiet.Sum(x => x.SoLuong), OStyle.IntegerTotal),
                     [7] = ((double)vm.PhieuNhapChiTiet.Sum(x => x.TongTien), OStyle.MoneyTotal),
+                    [8] = ("", OStyle.TotalCenter)
+                });
+                b.Merge($"A{b.DongHienTai}:B{b.DongHienTai}");
+            }
+
+            b.GhiChuNguon("Cơ sở dữ liệu bán hàng nội bộ, số liệu chốt đến thời điểm xuất file.");
+            b.ChuKy("NGƯỜI LẬP BÁO CÁO", "TRƯỞNG PHÒNG KINH DOANH");
+            return b.ThanhSheet();
+        }
+
+        // =====================================================================
+        //  SHEET CHI TIẾT TRẢ HÀNG — danh sách đơn đã trả của tháng đang chọn
+        // =====================================================================
+        private static OSheet DungChiTietTraThang(BaoCaoVm vm, int thang)
+        {
+            var b = new ExcelReportBuilder(new double[] { 5, 16, 26, 14, 16, 15, 9, 15, 34 }, "VNĐ")
+            {
+                TenSheet = $"Trả hàng tháng {thang}"
+            };
+
+            var dsTra = vm.DonTraChiTiet;
+            var tongSl = dsTra.Sum(x => x.SoLuong);
+            var tongTien = dsTra.Sum(x => x.TienHoan);
+
+            b.TieuDeHanhChinh(
+                $"DANH SÁCH ĐƠN TRẢ HÀNG THÁNG {thang}/{vm.Nam}",
+                ("Kỳ báo cáo", $"Tháng {thang}/{vm.Nam}"),
+                ("Số đơn trả", dsTra.Count.ToString("N0", Vi) + " đơn"),
+                ("Tổng số hàng trả", tongSl.ToString("N0", Vi) + " sản phẩm"),
+                ("Tổng tiền hoàn khách", tongTien.ToString("N0", Vi) + " đ"));
+
+            b.AddRow(new() { [0] = ($"Đơn trả hàng tháng {thang}/{vm.Nam}", OStyle.BoldLeft) });
+            b.Merge($"A{b.DongHienTai}:{b.Col(b.SoCot - 1)}{b.DongHienTai}");
+            b.Empty();
+            b.Header(new[] { "STT", "Mã đơn", "Khách hàng", "Điện thoại", "Ngày trả", "Nhân viên", "SL", "Tiền hoàn", "Lý do trả" });
+
+            int stt = 1;
+            foreach (var d in dsTra)
+            {
+                b.AddRow(new()
+                {
+                    [0] = ((stt++).ToString(), OStyle.TextCenter),
+                    [1] = (d.MaCodeDonHang, OStyle.TextCenter),
+                    [2] = (d.KhachHang, OStyle.TextLeft),
+                    [3] = (d.DienThoai, OStyle.TextCenter),
+                    [4] = (d.NgayTra.ToString("dd/MM/yyyy HH:mm"), OStyle.TextCenter),
+                    [5] = (d.NhanVien, OStyle.TextLeft),
+                    [6] = (d.SoLuong, OStyle.Integer),
+                    [7] = ((double)d.TienHoan, OStyle.MoneyBold),
+                    [8] = (d.LyDoTra, OStyle.TextLeft)
+                });
+            }
+
+            if (dsTra.Count == 0)
+            {
+                b.AddRow(new() { [0] = ($"Không có đơn trả hàng nào trong tháng {thang}/{vm.Nam}.", OStyle.TextCenter) });
+                b.Merge($"A{b.DongHienTai}:{b.Col(b.SoCot - 1)}{b.DongHienTai}");
+            }
+            else
+            {
+                b.AddRow(new()
+                {
+                    [0] = ("TỔNG CỘNG", OStyle.TotalCenter),
+                    [1] = ("", OStyle.TotalLeft),
+                    [2] = ($"{dsTra.Count} đơn trả", OStyle.TotalLeft),
+                    [3] = ("", OStyle.TotalCenter),
+                    [4] = ("", OStyle.TotalCenter),
+                    [5] = ("", OStyle.TotalLeft),
+                    [6] = (tongSl, OStyle.IntegerTotal),
+                    [7] = ((double)tongTien, OStyle.MoneyTotal),
                     [8] = ("", OStyle.TotalCenter)
                 });
                 b.Merge($"A{b.DongHienTai}:B{b.DongHienTai}");

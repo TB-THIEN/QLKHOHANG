@@ -129,7 +129,6 @@ namespace QuanLyKhoWeb.Controllers
 
             b.TieuDeHanhChinh(
                 "BÁO CÁO TỒN KHO",
-                "PHÒNG KINH DOANH - KHO VẬN",
                 ("Phạm vi lọc", nhanLoc),
                 ("Thời điểm chốt", DateTime.Now.ToString("HH:mm 'ngày' dd/MM/yyyy", vi)),
                 ("Đơn vị đo", "Cái / sản phẩm"));
@@ -287,7 +286,6 @@ namespace QuanLyKhoWeb.Controllers
                 };
                 b.TieuDeHanhChinh(
                     $"PHIẾU NHẬP KHO {p.MaCodePhieuNhap}",
-                    "PHÒNG KINH DOANH - KHO VẬN",
                     ("Nhà cung cấp", p.MaNhaCungCapNavigation?.TenNhaCungCap ?? "—"),
                     ("Người tạo", p.NguoiTaoNavigation?.HoTen ?? "—"),
                     ("Ngày nhập", p.NgayNhap?.ToString("HH:mm 'ngày' dd/MM/yyyy", vi) ?? "—"),
@@ -348,7 +346,6 @@ namespace QuanLyKhoWeb.Controllers
             };
             w.TieuDeHanhChinh(
                 "DANH SÁCH PHIẾU NHẬP KHO",
-                "PHÒNG KINH DOANH - KHO VẬN",
                 ("Phạm vi", string.IsNullOrWhiteSpace(search) ? "Toàn bộ phiếu nhập" : $"Từ khóa \"{search}\""),
                 ("Số phiếu", ds.Count.ToString("N0", vi)),
                 ("Tổng giá trị nhập", ds.Sum(x => x.TongTienHang ?? 0).ToString("N0", vi) + " đ"),
