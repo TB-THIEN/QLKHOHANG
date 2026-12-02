@@ -56,6 +56,30 @@ namespace QuanLyKhoWeb.Models.ViewModels
         public string SanPham { get; set; } = "";
     }
 
+    /// <summary>Một tháng của phần thống kê trả hàng (đơn đã trả, hàng đã nhập lại kho, tiền hoàn).</summary>
+    public class ThangTraHangVm
+    {
+        public int Thang { get; set; }
+        public int SoDonTra { get; set; }
+        public int SoLuongTra { get; set; }
+        public decimal TienHoan { get; set; }
+    }
+
+    /// <summary>Một đơn đã trả hàng, dùng cho bảng chi tiết tháng của chế độ Trả hàng.</summary>
+    public class DonTraVm
+    {
+        public int MaDonHang { get; set; }
+        public string MaCodeDonHang { get; set; } = "";
+        public DateTime NgayTra { get; set; }
+        public string KhachHang { get; set; } = "";
+        public string DienThoai { get; set; } = "";
+        public string NhanVien { get; set; } = "";
+        public int SoLuong { get; set; }
+        public decimal TienHoan { get; set; }
+        public string LyDoTra { get; set; } = "";
+        public string SanPham { get; set; } = "";
+    }
+
     /// <summary>Một phiếu nhập chi tiết dùng cho bảng nhập kho của tháng.</summary>
     public class PhieuNhapChiTietVm
     {
@@ -95,5 +119,15 @@ namespace QuanLyKhoWeb.Models.ViewModels
 
         public List<DonHangChiTietVm> DonHangChiTiet { get; set; } = new();
         public List<PhieuNhapChiTietVm> PhieuNhapChiTiet { get; set; } = new();
+
+        /// <summary>Thống kê trả hàng theo tháng trong năm đang chọn.</summary>
+        public List<ThangTraHangVm> TraHangThang { get; set; } = new();
+
+        /// <summary>Danh sách đơn đã trả của tháng đang chọn (chế độ Trả hàng).</summary>
+        public List<DonTraVm> DonTraChiTiet { get; set; } = new();
+
+        public int SoDonTraCaNam { get; set; }
+        public int SoLuongTraCaNam { get; set; }
+        public decimal TienHoanCaNam { get; set; }
     }
 }
