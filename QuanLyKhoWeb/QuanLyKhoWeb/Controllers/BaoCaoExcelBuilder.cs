@@ -124,7 +124,7 @@ namespace QuanLyKhoWeb.Controllers
                 $"Tỷ trọng doanh thu theo tháng · năm {vm.Nam}",
                 $"Doanh thu theo tháng · năm {vm.Nam}");
 
-            b.ChuKy("NGƯỜI LẬP BÁO CÁO", "TRƯỞNG PHÒNG KINH DOANH");
+            b.ChuKy("NGƯỜI LẬP BÁO CÁO", "QUẢN LÝ");
 
             return b.ThanhSheet();
         }
@@ -283,7 +283,7 @@ namespace QuanLyKhoWeb.Controllers
                 $"Tỷ trọng doanh thu theo tháng · quý {quy}/{vm.Nam}",
                 $"Doanh thu theo tháng · quý {quy}/{vm.Nam}");
 
-            b.ChuKy("NGƯỜI LẬP BÁO CÁO", "TRƯỞNG PHÒNG KINH DOANH");
+            b.ChuKy("NGƯỜI LẬP BÁO CÁO", "QUẢN LÝ");
 
             return b.ThanhSheet();
         }
@@ -405,7 +405,7 @@ namespace QuanLyKhoWeb.Controllers
             }
 
             b.GhiChuNguon("Cơ sở dữ liệu bán hàng nội bộ, số liệu chốt đến thời điểm xuất file.");
-            b.ChuKy("NGƯỜI LẬP BÁO CÁO", "TRƯỞNG PHÒNG KINH DOANH");
+            b.ChuKy("NGƯỜI LẬP BÁO CÁO", "QUẢN LÝ");
             return b.ThanhSheet();
         }
 
@@ -475,7 +475,7 @@ namespace QuanLyKhoWeb.Controllers
             }
 
             b.GhiChuNguon("Cơ sở dữ liệu bán hàng nội bộ, số liệu chốt đến thời điểm xuất file.");
-            b.ChuKy("NGƯỜI LẬP BÁO CÁO", "TRƯỞNG PHÒNG KINH DOANH");
+            b.ChuKy("NGƯỜI LẬP BÁO CÁO", "QUẢN LÝ");
             return b.ThanhSheet();
         }
     }

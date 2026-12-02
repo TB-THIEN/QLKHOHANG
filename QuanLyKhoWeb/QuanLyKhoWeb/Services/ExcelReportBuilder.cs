@@ -652,6 +652,24 @@ namespace QuanLyKhoWeb.Services
             var ser = new StringBuilder();
             ser.Append("<c:ser><c:idx val=\"0\"/><c:order val=\"0\"/>");
             ser.Append($"<c:tx><c:strRef><c:f>{SecurityElement.Escape(nameRef)}</c:f><c:strCache><c:ptCount val=\"1\"/><c:pt idx=\"0\"><c:v>{SecurityElement.Escape(ch.SeriesName)}</c:v></c:pt></c:strCache></c:strRef></c:tx>");
+
+            // Biểu đồ tròn: ẩn nhãn của các lát cắt chiếm dưới 0,5% (kể cả 0%)
+            // để các nhãn "0%" không chồng lên nhau ở cùng một điểm.
+            if (ch.Kind == OChartKind.Pie)
+            {
+                var nhan = new StringBuilder("<c:dLbls>");
+                double tongGiaTri = ch.Values.Sum(v => Math.Max(0d, v));
+                for (int i = 0; i < ch.Values.Count; i++)
+                {
+                    double phanTram = tongGiaTri > 0 ? Math.Max(0d, ch.Values[i]) / tongGiaTri * 100d : 0d;
+                    if (phanTram < 0.5)
+                        nhan.Append($"<c:dLbl><c:idx val=\"{i}\"/><c:delete val=\"1\"/></c:dLbl>");
+                }
+                nhan.Append("<c:showLegendKey val=\"0\"/><c:showVal val=\"0\"/><c:showCatName val=\"0\"/>");
+                nhan.Append("<c:showSerName val=\"0\"/><c:showPercent val=\"1\"/><c:showBubbleSize val=\"0\"/></c:dLbls>");
+                ser.Append(nhan);
+            }
+
             if (ch.Kind == OChartKind.Line)
             {
                 ser.Append("<c:spPr><a:ln w=\"28575\" cap=\"rnd\"><a:solidFill><a:srgbClr val=\"1F6FEB\"/></a:solidFill><a:round/></a:ln></c:spPr>");
@@ -667,8 +685,6 @@ namespace QuanLyKhoWeb.Services
             {
                 plot.Append("<c:pieChart><c:varyColors val=\"1\"/>");
                 plot.Append(ser);
-                plot.Append("<c:dLbls><c:showLegendKey val=\"0\"/><c:showVal val=\"0\"/><c:showCatName val=\"0\"/>");
-                plot.Append("<c:showSerName val=\"0\"/><c:showPercent val=\"1\"/><c:showBubbleSize val=\"0\"/></c:dLbls>");
                 plot.Append("<c:firstSliceAng val=\"0\"/></c:pieChart>");
             }
             else
