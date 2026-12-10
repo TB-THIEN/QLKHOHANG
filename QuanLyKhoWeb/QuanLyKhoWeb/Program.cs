@@ -19,6 +19,11 @@ builder.Services.AddControllersWithViews(options =>
     options.Filters.Add(new AuthorizeFilter(
         new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build()));
 
+    // Property string non-nullable (vd. NhaCungCap.TenNhaCungCap) bị MVC coi là bắt buộc
+    // và sinh câu báo mặc định tiếng Anh ("The TenNhaCungCap field is required.").
+    // Tắt ngầm định này; các controller đã tự kiểm tra và báo lỗi tiếng Việt.
+    options.SuppressImplicitRequiredAttributeForNonNullableReferenceTypes = true;
+
     // Câu báo lỗi binding mặc định là tiếng Anh ("The field ... must be a number.")
     // và được render thành data-val-number nên hiện cả ở client lẫn server.
     // Đổi sang tiếng Việt cho khớp giao diện.

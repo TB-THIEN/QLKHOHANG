@@ -17,7 +17,16 @@ namespace QuanLyKhoWeb.Services
                 .FirstOrDefaultAsync(x => x.TenDangNhap == tenDangNhap && x.TrangThaiHoatDong == true);
 
             if (nd == null) return null;
-            return BCrypt.Net.BCrypt.Verify(matKhau, nd.MatKhauMaHoa) ? nd : null;
+            // Dữ liệu mật khẩu hỏng (chuỗi hash sai định dạng) không được làm sập trang đăng nhập:
+            // coi như sai thông tin đăng nhập để người dùng thấy thông báo bình thường.
+            try
+            {
+                return BCrypt.Net.BCrypt.Verify(matKhau, nd.MatKhauMaHoa) ? nd : null;
+            }
+            catch (BCrypt.Net.SaltParseException)
+            {
+                return null;
+            }
         }
     }
 }

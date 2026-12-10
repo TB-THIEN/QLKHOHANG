@@ -191,7 +191,9 @@ namespace QuanLyKhoWeb.Controllers
             return RedirectToAction(nameof(Details), new { id });
         }
         // được ghi vào nhat_ky_thay_doi_nguoi_dung (ai đổi, lúc nào) thay vì sửa EF trực tiếp.
-        // Vai trò gõ mới sẽ được SP tự tạo (giống lúc Thêm mới); SP chặn có hơn 1 quản lý.
+        // Vai trò gõ mới sẽ được SP tự tạo (giống lúc Thêm mới).
+        // Hệ thống cho phép tối đa 2 tài khoản Quản lý đang hoạt động (trước đây chỉ 1).
+        // Giới hạn được kiểm tra ở sp_TaoNhanVien / sp_CapNhatNhanVien.
         [HttpPost, Authorize(Policy = "ChiQuanLy"), ValidateAntiForgeryToken]
         public async Task<IActionResult> DoiTrangThai(int id, bool trangThai, string? tenVaiTro, bool giaoHang = false)
         {
@@ -274,7 +276,7 @@ namespace QuanLyKhoWeb.Controllers
         }
 
         // Thêm mới nhân viên - qua sp_TaoNhanVien để có đủ: kiểm tra trùng tên đăng nhập/email,
-        // email chỉ nhận @gmail.com, tự tạo vai trò mới nếu chưa có, và chặn tạo quá 1 Quản lý.
+        // email chỉ nhận @gmail.com, tự tạo vai trò mới nếu chưa có.
         // Quy tắc kiểm tra + gọi SP nằm trong INhanVienService (dùng chung với trợ lý AI).
         [HttpPost, Authorize(Policy = "ChiQuanLy"), ValidateAntiForgeryToken]
         public async Task<IActionResult> Create(NhanVienCreateVm vm)
@@ -333,7 +335,7 @@ namespace QuanLyKhoWeb.Controllers
             if (!ketQua.ThanhCong)
             {
                 // Bắt các RAISERROR trong SP: trùng tên đăng nhập/email, email sai định dạng,
-                // vai trò trống, hoặc "Không được có nhiều hơn 1 quản lý."
+                // vai trò trống...
                 foreach (var l in ketQua.Loi)
                     ModelState.AddModelError(l.Truong, l.ThongBao);
                 return View(vm);
@@ -381,11 +383,12 @@ namespace QuanLyKhoWeb.Controllers
         // API gợi ý vai trò cho combobox (click xổ list + gõ để lọc):
         // - term rỗng (click/focus): trả toàn bộ để hiện list 6 dòng + cuộn
         // - term có chữ: lọc Contains để gợi ý; frontend giới hạn hiển thị 6 dòng + cuộn
-        // Ẩn vai trò Quản lý khỏi list (đã có đúng 1 quản lý là admin; SP cũng chặn tạo quản lý thứ 2)
+        // Vai trò Quản lý có trong list để cấp được tài khoản quản lý thứ 2
+        // (tối đa 2 quản lý đang hoạt động, kiểm tra ở sp_TaoNhanVien).
         [Authorize(Policy = "ChiQuanLy")]
         public async Task<IActionResult> GoiYVaiTro(string? term)
         {
-            var q = _context.VaiTros.Where(v => v.TenVaiTro != "Quản lý");
+            var q = _context.VaiTros.AsQueryable();
             if (!string.IsNullOrWhiteSpace(term))
             {
                 term = term.Trim();

@@ -116,9 +116,9 @@ namespace QuanLyKhoWeb.Services.Ai
 
         private async Task<KetQuaCongCu> LietKeVaiTroAsync(CancellationToken ct)
         {
-            // Ẩn vai trò Quản lý: hệ thống chỉ cho phép đúng 1 quản lý (SP cũng chặn tạo thêm).
+            // Trả đủ danh sách vai trò (kể cả Quản lý) để cấp được tài khoản quản lý thứ 2
+            // (hệ thống chặn ở mức tối đa 2 quản lý đang hoạt động).
             var ds = await _context.VaiTros
-                .Where(v => v.TenVaiTro != "Quản lý")
                 .OrderBy(v => v.TenVaiTro)
                 .Select(v => v.TenVaiTro)
                 .ToListAsync(ct);
