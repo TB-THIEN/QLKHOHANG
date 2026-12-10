@@ -353,7 +353,7 @@
         else if (cheDo == "doanhthu" && thangChon is int thangDt)
         {
             <table class="table table-app mb-0">
-                <thead><tr><th>Mã đơn</th><th>Khách hàng</th><th>Ngày đặt</th><th class="num">Tổng hàng</th><th class="num">Giảm giá</th><th class="num">Thanh tiền</th><th>Thanh toán</th></tr></thead>
+                <thead><tr><th>Mã đơn</th><th>Khách hàng</th><th>Ngày đặt</th><th class="num">Tổng hàng</th><th class="num">Giảm giá</th><th class="num">Thuế VAT</th><th class="num">Thanh tiền</th><th>Thanh toán</th></tr></thead>
                 <tbody>
                 @foreach (var d in Model.DonHangChiTiet.Skip((page - 1) * 20).Take(20))
                 {
@@ -363,13 +363,14 @@
                         <td class="cell-sub">@d.NgayDat.ToString("dd/MM/yyyy HH:mm")</td>
                         <td class="num">@d.TongHang.ToString("N0") đ</td>
                         <td class="num">@(d.GiamGia > 0 ? "-" + d.GiamGia.ToString("N0") + " đ" : "—")</td>
+                        <td class="num">@(d.TienThueVat > 0 ? d.TienThueVat.ToString("N0") + " đ" : "—")</td>
                         <td class="num fw-semibold">@d.ThanhTien.ToString("N0") đ</td>
                         <td><span class="badge @(d.ThanhToan == "Đã thanh toán" ? "bg-success" : "bg-warning") badge-dot">@d.ThanhToan</span></td>
                     </tr>
                 }
                 @if (!Model.DonHangChiTiet.Any())
                 {
-                    <tr><td colspan="7"><div class="empty-state"><i class="bi bi-cash-stack"></i><div>Không có doanh thu trong tháng @(thangDt)/@(nam)</div></div></td></tr>
+                    <tr><td colspan="8"><div class="empty-state"><i class="bi bi-cash-stack"></i><div>Không có doanh thu trong tháng @(thangDt)/@(nam)</div></div></td></tr>
                 }
                 </tbody>
             </table>

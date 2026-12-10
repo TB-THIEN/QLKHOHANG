@@ -1,12 +1,4 @@
-﻿/* ==========================================================================
-   DO_AN_QLK - Schema quản lý kho (bản gọn, trạng thái cuối)
-   - san_pham_sku chỉ có 1 cột giá: gia_tien (không còn gia_von / gia_niem_yet)
-   - Không còn bảng/cột/SP đã bỏ: bao_cao, kiểm kê, ma_vach, gia_thi_truong,
-     khuyen_mai_san_pham, các view cũ
-   - Chạy tuần tự từ trên xuống; mỗi mục đánh số 1..28
-   ========================================================================== */
-
-USE master;
+﻿USE master;
 GO
 IF DB_ID(N'DO_AN_QLK') IS NOT NULL
 BEGIN
@@ -92,9 +84,12 @@ CREATE TABLE san_pham_sku (
     ma_code_sku VARCHAR(50) NOT NULL UNIQUE,               -- Mã code SKU đầy đủ (vd: HOU-DIA-CERWHITE-2603001)
     ma_mau_san_pham INT NOT NULL,                          -- Thuộc sản phẩm gốc nào
     gia_tien DECIMAL(15,2) NOT NULL DEFAULT 0,             -- Giá của SKU (dùng làm đơn giá bán)
+    gia_von DECIMAL(15,2) NOT NULL
+        CONSTRAINT DF_sku_giavon DEFAULT 0,                -- Giá vốn của SKU (dùng tính lợi nhuận)
     so_luong INT NOT NULL DEFAULT 0 CHECK (so_luong >= 0), -- Số lượng tồn hiện tại
     -- chặn giá bị ghi âm
     CONSTRAINT CK_sku_gia CHECK (gia_tien >= 0),
+    CONSTRAINT CK_sku_giavon CHECK (gia_von >= 0),
     trang_thai_vong_doi VARCHAR(20) DEFAULT 'READY'
         CHECK (trang_thai_vong_doi IN ('READY', 'DISPLAY', 'SOLD', 'DISPOSED')), -- Trạng thái vòng đời sản phẩm
     CONSTRAINT FK_sku_mausp FOREIGN KEY (ma_mau_san_pham) REFERENCES mau_san_pham(ma_mau_san_pham)
@@ -179,6 +174,8 @@ CREATE TABLE don_hang (
     tong_tien_hang DECIMAL(15,2) NOT NULL DEFAULT 0,       -- Tổng tiền hàng trước giảm giá
     tien_giam_gia DECIMAL(15,2) NOT NULL DEFAULT 0,        -- Số tiền được giảm giá
     phi_van_chuyen DECIMAL(15,2) NOT NULL DEFAULT 0,       -- Phí vận chuyển
+    ap_dung_thue_vat BIT NOT NULL DEFAULT 0,               -- Có áp thuế VAT 8% hay không (chọn khi tạo đơn)
+    tien_thue_vat DECIMAL(15,2) NOT NULL DEFAULT 0,        -- Tiền thuế VAT, trigger tự tính và làm tròn lên
     thanh_tien DECIMAL(15,2) NOT NULL DEFAULT 0,           -- Tổng tiền thanh toán cuối cùng (trigger tự tính)
     ghi_chu NVARCHAR(MAX),                                 -- Ghi chú đơn hàng
     ngay_huy DATETIME NULL,                                -- Thời điểm hủy đơn (nếu có)
@@ -194,7 +191,7 @@ CREATE TABLE don_hang (
     -- chặn các cột tiền bị ghi âm
     CONSTRAINT CK_donhang_tien CHECK (
         tong_tien_hang >= 0 AND tien_giam_gia >= 0 AND
-        phi_van_chuyen >= 0 AND thanh_tien >= 0
+        phi_van_chuyen >= 0 AND tien_thue_vat >= 0 AND thanh_tien >= 0
     ),
     -- Giảm giá không vượt tổng tiền hàng.
     CONSTRAINT CK_donhang_giamgia_hople CHECK (tien_giam_gia <= tong_tien_hang)
@@ -222,11 +219,16 @@ CREATE TABLE khuyen_mai (
     ma_khuyen_mai INT IDENTITY(1,1) PRIMARY KEY,           -- Mã khuyến mãi (khóa chính)
     ma_code_khuyen_mai VARCHAR(30) NOT NULL UNIQUE,        -- Mã code chương trình khuyến mãi
     ten_khuyen_mai NVARCHAR(150) NOT NULL,                 -- Tên đợt khuyến mãi
-    loai_giam_gia VARCHAR(20) DEFAULT 'PERCENT'
-        CHECK (loai_giam_gia IN ('PERCENT', 'FIXED_AMOUNT')), -- Giảm theo % hay số tiền cố định
-    gia_tri_giam DECIMAL(15,2) NOT NULL DEFAULT 0,         -- Giá trị giảm (% hoặc VNĐ)
+    loai_giam_gia VARCHAR(20) DEFAULT 'PERCENT',
+    CONSTRAINT CK_khuyenmai_loai
+        CHECK (loai_giam_gia IN ('PERCENT', 'FIXED_AMOUNT', 'TANG_HANG')), -- Giảm theo %, số tiền cố định hoặc mua X tặng Y
+    gia_tri_giam DECIMAL(15,2) NOT NULL DEFAULT 0,         -- Giá trị giảm (% hoặc VNĐ); để 0 với TANG_HANG
     gia_tri_don_toi_thieu DECIMAL(15,2) DEFAULT 0,         -- Giá trị đơn hàng tối thiểu để áp dụng
     so_lan_su_dung_toi_da INT NULL,                        -- NULL = không giới hạn; không giới hạn theo từng khách
+    -- Mua X tặng Y: mua đủ so_luong_mua thì tặng so_luong_tang SKU ma_sku_tang.
+    so_luong_mua INT NULL,
+    so_luong_tang INT NULL,
+    ma_sku_tang INT NULL,
     ngay_bat_dau DATETIME2 NOT NULL,                       -- Ngày giờ bắt đầu khuyến mãi
     ngay_ket_thuc DATETIME2 NOT NULL,                      -- Ngày giờ kết thúc khuyến mãi
     trang_thai_hoat_dong BIT DEFAULT 1,                    -- 1 = đang áp dụng
@@ -237,7 +239,15 @@ CREATE TABLE khuyen_mai (
     CONSTRAINT CK_khuyenmai_percent CHECK (
         loai_giam_gia <> 'PERCENT' OR (gia_tri_giam >= 0 AND gia_tri_giam <= 100)
     ),
-    CONSTRAINT CK_khuyenmai_gioihan CHECK (so_lan_su_dung_toi_da IS NULL OR so_lan_su_dung_toi_da > 0)
+    CONSTRAINT CK_khuyenmai_gioihan CHECK (so_lan_su_dung_toi_da IS NULL OR so_lan_su_dung_toi_da > 0),
+    -- TANG_HANG bắt buộc đủ 3 thông số mua/tặng/SKU tặng
+    CONSTRAINT CK_khuyenmai_tanghang CHECK (
+        loai_giam_gia <> 'TANG_HANG'
+        OR (so_luong_mua IS NOT NULL AND so_luong_mua > 0
+            AND so_luong_tang IS NOT NULL AND so_luong_tang > 0
+            AND ma_sku_tang IS NOT NULL)
+    ),
+    CONSTRAINT FK_khuyenmai_sku_tang FOREIGN KEY (ma_sku_tang) REFERENCES san_pham_sku(ma_sku)
 );
 GO
 
@@ -304,6 +314,24 @@ ALTER TABLE khuyen_mai
 ADD CONSTRAINT CK_khuyenmai_thoigian CHECK (ngay_ket_thuc > ngay_bat_dau);
 GO
 
+-- 11b. NHIỀU CHƯƠNG TRÌNH KHUYẾN MÃI TRÊN MỘT ĐƠN
+-- Mỗi dòng = một chương trình đã áp cho đơn + số tiền đã giảm của chương trình đó.
+-- Đơn cũ vẫn dùng don_hang.ma_khuyen_mai; đơn mới để cột đó NULL và lưu ở đây.
+CREATE TABLE don_hang_khuyen_mai (
+    ma_don_hang INT NOT NULL,
+    ma_khuyen_mai INT NOT NULL,
+    so_tien_giam DECIMAL(15,2) NOT NULL DEFAULT 0,
+    CONSTRAINT PK_donhang_khuyenmai PRIMARY KEY (ma_don_hang, ma_khuyen_mai),
+    CONSTRAINT FK_dhkm_donhang FOREIGN KEY (ma_don_hang)
+        REFERENCES don_hang(ma_don_hang) ON DELETE CASCADE,
+    CONSTRAINT FK_dhkm_khuyenmai FOREIGN KEY (ma_khuyen_mai)
+        REFERENCES khuyen_mai(ma_khuyen_mai),
+    CONSTRAINT CK_dhkm_tien CHECK (so_tien_giam >= 0)
+);
+GO
+CREATE INDEX IX_dhkm_khuyenmai ON don_hang_khuyen_mai(ma_khuyen_mai);
+GO
+
 
 -- Index cho cột FK / cột lọc-join (SQL Server không tự tạo).
 CREATE INDEX IX_donhang_ngaydathang ON don_hang(ngay_dat_hang);              -- lọc báo cáo theo khoảng ngày
@@ -324,9 +352,10 @@ GO
 
 -- TRIGGER
 
--- TRG 1: Tự tính lại thanh_tien mỗi khi don_hang được update
--- (tong_tien_hang, tien_giam_gia, phi_van_chuyen thay đổi)
-CREATE TRIGGER trg_donhang_capnhat_thanhtien
+-- TRG 1: Tự tính lại tien_thue_vat + thanh_tien mỗi khi don_hang được insert/update
+-- (tong_tien_hang, tien_giam_gia, phi_van_chuyen, ap_dung_thue_vat thay đổi).
+-- VAT 8% tính trên tiền hàng sau giảm giá (không gồm phí vận chuyển) và luôn làm tròn lên.
+CREATE OR ALTER TRIGGER trg_donhang_capnhat_thanhtien
 ON don_hang
 AFTER INSERT, UPDATE
 AS
@@ -336,7 +365,13 @@ BEGIN
     IF TRIGGER_NESTLEVEL(OBJECT_ID('trg_donhang_capnhat_thanhtien')) > 1 RETURN;
 
     UPDATE dh
-    SET dh.thanh_tien = i.tong_tien_hang - i.tien_giam_gia + i.phi_van_chuyen,
+    SET dh.tien_thue_vat = CASE WHEN i.ap_dung_thue_vat = 1
+            THEN CEILING((i.tong_tien_hang - i.tien_giam_gia) * 8.0 / 100.0)
+            ELSE 0 END,
+        dh.thanh_tien = i.tong_tien_hang - i.tien_giam_gia + i.phi_van_chuyen
+            + CASE WHEN i.ap_dung_thue_vat = 1
+                THEN CEILING((i.tong_tien_hang - i.tien_giam_gia) * 8.0 / 100.0)
+                ELSE 0 END,
         dh.ngay_cap_nhat = GETDATE()
     FROM don_hang dh
     INNER JOIN inserted i ON dh.ma_don_hang = i.ma_don_hang;
@@ -385,8 +420,11 @@ CREATE TABLE van_don (
     ma_don_hang INT NOT NULL UNIQUE,                       -- Mỗi đơn chỉ có một vận đơn
     ma_nhan_vien_giao_hang INT NULL,                       -- Nhân viên giao hàng phụ trách (NULL = chưa gán, chờ nhân viên kho gán sau)
     trang_thai VARCHAR(20) NOT NULL DEFAULT 'CHUA_HOAN_THANH'
-        CHECK (trang_thai IN ('CHUA_HOAN_THANH', 'CHUA_GIAO', 'DA_GIAO')), -- Chưa hoàn thành / Chưa giao / Đã giao
+        CONSTRAINT CK_van_don_trang_thai
+        CHECK (trang_thai IN ('CHUA_HOAN_THANH', 'CHUA_GIAO', 'DANG_GIAO', 'DA_GIAO')), -- Chưa hoàn thành / Chưa giao / Đang giao / Đã giao
     ghi_chu NVARCHAR(MAX) NULL,
+    ngay_bat_dau_giao DATETIME2 NULL,                        -- Lúc nhân viên bấm Giao hàng
+    ngay_giao_thanh_cong DATETIME2 NULL,                     -- Lúc nhân viên bấm Đã giao
     ngay_tao DATETIME2 NOT NULL DEFAULT GETDATE(),
     ngay_cap_nhat DATETIME2 NOT NULL DEFAULT GETDATE(),
     CONSTRAINT FK_vandon_donhang FOREIGN KEY (ma_don_hang)
@@ -562,7 +600,7 @@ CREATE TYPE ChiTietDonHang_Type AS TABLE
 );
 GO
 
-CREATE PROCEDURE sp_TaoDonHang
+CREATE OR ALTER PROCEDURE sp_TaoDonHang
     @ma_nhan_vien INT,
     @ma_khach_hang INT = NULL,
     @ten_khach_hang NVARCHAR(150),
@@ -572,15 +610,36 @@ CREATE PROCEDURE sp_TaoDonHang
     @phi_van_chuyen DECIMAL(15,2) = 0,
     @hinh_thuc_nhan_hang VARCHAR(20) = 'TAI_SHOP',
     @ghi_chu NVARCHAR(MAX) = NULL,
-    @chi_tiet ChiTietDonHang_Type READONLY
+    @chi_tiet ChiTietDonHang_Type READONLY,
+    @ds_ma_khuyen_mai VARCHAR(500) = NULL,          -- danh sách mã, phân cách dấu phẩy
+    @gia_thuong_luong DECIMAL(15,2) = NULL,         -- giá bán sau thương lượng, trước KM (NULL = giá niêm yết)
+    @ma_nhan_vien_giao_hang INT = NULL,             -- nhân viên giao gán ngay khi tạo (NULL = chưa gán)
+    @ap_dung_thue_vat BIT = 0                       -- áp thuế VAT 8% (trigger tự tính tien_thue_vat)
 AS
 BEGIN
     SET NOCOUNT ON;
     SET XACT_ABORT ON;
 
+    -- Nhân viên giao gán ngay khi tạo phải là nhân viên giao đang hoạt động.
+    IF @hinh_thuc_nhan_hang = 'GIAO_HANG' AND @ma_nhan_vien_giao_hang IS NOT NULL
+    BEGIN
+        IF NOT EXISTS (
+            SELECT 1
+            FROM nguoi_dung nd
+            INNER JOIN vai_tro vt ON vt.ma_vai_tro = nd.ma_vai_tro
+            WHERE nd.ma_nguoi_dung = @ma_nhan_vien_giao_hang
+              AND nd.trang_thai_hoat_dong = 1
+              AND vt.giao_hang = 1)
+        BEGIN
+            RAISERROR (N'Nhân viên giao hàng không hợp lệ hoặc đã ngừng hoạt động.', 16, 1);
+            RETURN;
+        END
+    END
+
     -- Điểm 1: Đơn giá lấy từ gia_tien (giá của SKU), không nhận từ client.
-    DECLARE @tong_tien_hang DECIMAL(15,2);
-    SELECT @tong_tien_hang = SUM(ct.so_luong * sp.gia_tien)
+    DECLARE @tong_tien_hang DECIMAL(15,2), @tong_so_luong INT;
+    SELECT @tong_tien_hang = SUM(ct.so_luong * sp.gia_tien),
+           @tong_so_luong = SUM(ct.so_luong)
     FROM @chi_tiet ct
     INNER JOIN san_pham_sku sp ON sp.ma_sku = ct.ma_sku;
 
@@ -590,91 +649,174 @@ BEGIN
         RETURN;
     END
 
-    -- Kiểm tra khuyến mãi sơ bộ ngoài transaction; trừ lượt bên trong.
-    DECLARE @loai_giam_gia VARCHAR(20), @gia_tri_giam DECIMAL(15,2), @gia_tri_toi_thieu DECIMAL(15,2);
-    IF @ma_khuyen_mai IS NOT NULL
+    IF @phi_van_chuyen < 0
     BEGIN
-        SELECT @loai_giam_gia = loai_giam_gia, @gia_tri_giam = gia_tri_giam,
-               @gia_tri_toi_thieu = gia_tri_don_toi_thieu
-        FROM khuyen_mai
-        WHERE ma_khuyen_mai = @ma_khuyen_mai
-          AND trang_thai_hoat_dong = 1
-          AND GETDATE() BETWEEN ngay_bat_dau AND ngay_ket_thuc;
+        RAISERROR (N'Phí vận chuyển không hợp lệ.', 16, 1);
+        RETURN;
+    END
 
-        IF @loai_giam_gia IS NULL
+    -- Giá sau thương lượng = số tiền hàng đã chốt với khách, TRƯỚC khuyến mãi.
+    -- Mã khuyến mãi giảm trên chính số này chứ không phải giá niêm yết.
+    DECLARE @gia_hang DECIMAL(15,2) = ISNULL(@gia_thuong_luong, @tong_tien_hang);
+    IF @gia_thuong_luong IS NOT NULL
+    BEGIN
+        IF @gia_thuong_luong <= 0
         BEGIN
-            RAISERROR (N'Khuyến mãi không hợp lệ: đã hết hạn hoặc chưa được kích hoạt.', 16, 1);
+            RAISERROR (N'Giá sau thương lượng phải lớn hơn 0.', 16, 1);
             RETURN;
         END
-
-        IF @tong_tien_hang < @gia_tri_toi_thieu
+        IF @gia_thuong_luong > @tong_tien_hang
         BEGIN
-            RAISERROR (N'Đơn hàng chưa đạt giá trị tối thiểu để áp dụng khuyến mãi này.', 16, 1);
+            RAISERROR (N'Giá sau thương lượng không được lớn hơn giá bán niêm yết.', 16, 1);
             RETURN;
         END
     END
 
-    DECLARE @tien_giam_gia DECIMAL(15,2) = 0;
+    -- Gom danh sách khuyến mãi: tham số mới (nhiều mã) + tham số cũ (1 mã).
+    DECLARE @ds TABLE (ma_khuyen_mai INT PRIMARY KEY);
+    IF @ds_ma_khuyen_mai IS NOT NULL
+    BEGIN
+        INSERT INTO @ds (ma_khuyen_mai)
+        SELECT DISTINCT TRY_CAST(value AS INT)
+        FROM STRING_SPLIT(@ds_ma_khuyen_mai, ',')
+        WHERE TRY_CAST(value AS INT) IS NOT NULL;
+    END
+    IF @ma_khuyen_mai IS NOT NULL
+        INSERT INTO @ds (ma_khuyen_mai)
+        SELECT @ma_khuyen_mai WHERE NOT EXISTS (SELECT 1 FROM @ds WHERE ma_khuyen_mai = @ma_khuyen_mai);
+
+    -- Kiểm tra từng chương trình trước transaction.
+    IF EXISTS (
+        SELECT 1
+        FROM @ds d
+        LEFT JOIN khuyen_mai km ON km.ma_khuyen_mai = d.ma_khuyen_mai
+        WHERE km.ma_khuyen_mai IS NULL
+           OR km.trang_thai_hoat_dong <> 1
+           OR GETDATE() NOT BETWEEN km.ngay_bat_dau AND km.ngay_ket_thuc
+           OR @gia_hang < ISNULL(km.gia_tri_don_toi_thieu, 0)
+    )
+    BEGIN
+        RAISERROR (N'Khuyến mãi không hợp lệ: đã hết hạn, chưa kích hoạt hoặc đơn chưa đạt giá trị tối thiểu.', 16, 1);
+        RETURN;
+    END
+
+    -- Tính tiền giảm + quà tặng cho từng chương trình.
+    DECLARE @ap TABLE (
+        ma_khuyen_mai INT PRIMARY KEY,
+        so_tien_giam DECIMAL(15,2) NOT NULL DEFAULT 0,
+        ma_sku_tang INT NULL,
+        so_luong_tang INT NOT NULL DEFAULT 0
+    );
+    DECLARE @ma INT, @loai VARCHAR(20), @gt DECIMAL(15,2), @mua INT, @tang INT, @sku_tang INT;
+    DECLARE @giam DECIMAL(15,2), @sl_tang INT, @da_giam DECIMAL(15,2) = 0;
+
+    DECLARE cur CURSOR LOCAL FAST_FORWARD FOR
+        SELECT d.ma_khuyen_mai, km.loai_giam_gia, km.gia_tri_giam,
+               km.so_luong_mua, km.so_luong_tang, km.ma_sku_tang
+        FROM @ds d
+        INNER JOIN khuyen_mai km ON km.ma_khuyen_mai = d.ma_khuyen_mai;
+    OPEN cur;
+    FETCH NEXT FROM cur INTO @ma, @loai, @gt, @mua, @tang, @sku_tang;
+    WHILE @@FETCH_STATUS = 0
+    BEGIN
+        SET @giam = 0;
+        SET @sl_tang = 0;
+
+        IF @loai = 'PERCENT'
+            SET @giam = @gia_hang * @gt / 100.0;
+        ELSE IF @loai = 'FIXED_AMOUNT'
+            SET @giam = @gt;
+        ELSE IF @loai = 'TANG_HANG'
+        BEGIN
+            -- Mua đủ @mua sản phẩm (tính tổng số lượng trong đơn) tặng @tang SKU quà.
+            SET @sl_tang = (@tong_so_luong / NULLIF(@mua, 0)) * @tang;
+            IF @sl_tang IS NULL SET @sl_tang = 0;
+        END
+
+        -- Tổng giảm của mọi chương trình không vượt quá giá hàng thực thu.
+        IF @giam < 0 SET @giam = 0;
+        IF @da_giam + @giam > @gia_hang SET @giam = @gia_hang - @da_giam;
+        IF @giam < 0 SET @giam = 0;
+        SET @da_giam = @da_giam + @giam;
+
+        INSERT INTO @ap (ma_khuyen_mai, so_tien_giam, ma_sku_tang, so_luong_tang)
+        VALUES (@ma, @giam, CASE WHEN @loai = 'TANG_HANG' THEN @sku_tang END,
+                CASE WHEN @loai = 'TANG_HANG' THEN @sl_tang ELSE 0 END);
+
+        FETCH NEXT FROM cur INTO @ma, @loai, @gt, @mua, @tang, @sku_tang;
+    END
+    CLOSE cur;
+    DEALLOCATE cur;
+
+    -- Giảm giá = phần thương lượng (giá niêm yết - giá đã chốt) + tiền các mã KM.
+    DECLARE @tien_giam_gia DECIMAL(15,2) =
+        (@tong_tien_hang - @gia_hang) + ISNULL((SELECT SUM(so_tien_giam) FROM @ap), 0);
+
     DECLARE @ma_don_hang INT;
+    DECLARE @so_chuong_trinh INT = (SELECT COUNT(*) FROM @ap);
 
     BEGIN TRY
         BEGIN TRANSACTION;
 
-        IF @ma_khuyen_mai IS NOT NULL
+        -- Trừ lượt từng chương trình (nguyên tử), hết lượt thì báo lỗi.
+        UPDATE km
+        SET km.so_lan_da_dung = km.so_lan_da_dung + 1
+        FROM khuyen_mai km
+        INNER JOIN @ap a ON a.ma_khuyen_mai = km.ma_khuyen_mai
+        WHERE km.so_lan_su_dung_toi_da IS NULL
+           OR km.so_lan_da_dung < km.so_lan_su_dung_toi_da;
+
+        IF @so_chuong_trinh <> @@ROWCOUNT
         BEGIN
-            -- Trừ lượt nguyên tử.
-            UPDATE khuyen_mai
-            SET so_lan_da_dung = so_lan_da_dung + 1
-            WHERE ma_khuyen_mai = @ma_khuyen_mai
-              AND (so_lan_su_dung_toi_da IS NULL OR so_lan_da_dung < so_lan_su_dung_toi_da);
-
-            IF @@ROWCOUNT = 0
-            BEGIN
-                RAISERROR (N'Khuyến mãi đã hết lượt sử dụng.', 16, 1);
-                RETURN;
-            END
-
-            SET @tien_giam_gia = CASE WHEN @loai_giam_gia = 'PERCENT'
-                                       THEN @tong_tien_hang * @gia_tri_giam / 100.0
-                                       ELSE @gia_tri_giam END;
-            IF @tien_giam_gia > @tong_tien_hang SET @tien_giam_gia = @tong_tien_hang;
+            RAISERROR (N'Một chương trình khuyến mãi đã hết lượt sử dụng.', 16, 1);
+            RETURN;
         END
 
         -- ma_code_don_hang tự sinh, không nhận từ giao diện.
+        -- ma_khuyen_mai để NULL với đơn mới: danh sách chương trình nằm ở don_hang_khuyen_mai.
         INSERT INTO don_hang (ma_nhan_vien, ma_khach_hang, ma_khuyen_mai,
                                tong_tien_hang, tien_giam_gia, phi_van_chuyen,
+                               ap_dung_thue_vat,
                                hinh_thuc_nhan_hang, ghi_chu, trang_thai, trang_thai_thanh_toan,
                                ten_khach_hang_giao, sdt_khach_hang_giao, dia_chi_giao_hang)
-        VALUES (@ma_nhan_vien, @ma_khach_hang, @ma_khuyen_mai,
+        VALUES (@ma_nhan_vien, @ma_khach_hang, NULL,
                 @tong_tien_hang, @tien_giam_gia, @phi_van_chuyen,
+                @ap_dung_thue_vat,
                 @hinh_thuc_nhan_hang, @ghi_chu, 'CONFIRMED', 'UNPAID',
                 @ten_khach_hang, @sdt_khach_hang, @dia_chi_giao_hang);
 
         SET @ma_don_hang = SCOPE_IDENTITY();
 
-        -- Trigger trg_cthd_tru_ton_khi_ban tự trừ kho khi chèn chi tiết
-        -- (trigger yêu cầu đơn CONFIRMED nên đơn tạm ở CONFIRMED tới bước này).
+        -- Lưu từng chương trình đã áp để in hóa đơn / báo cáo / hoàn lượt khi hủy.
+        INSERT INTO don_hang_khuyen_mai (ma_don_hang, ma_khuyen_mai, so_tien_giam)
+        SELECT @ma_don_hang, ma_khuyen_mai, so_tien_giam FROM @ap;
+
+        -- Trigger trg_cthd_tru_ton_khi_ban tự trừ kho khi chèn chi tiết.
         INSERT INTO chi_tiet_don_hang (ma_don_hang, ma_sku, so_luong, don_gia, thanh_tien_dong)
         SELECT @ma_don_hang, ct.ma_sku, ct.so_luong, sp.gia_tien, ct.so_luong * sp.gia_tien
         FROM @chi_tiet ct
         INNER JOIN san_pham_sku sp ON sp.ma_sku = ct.ma_sku;
 
+        -- Hàng tặng (mua X tặng Y): thêm dòng giá 0, trigger vẫn trừ kho.
+        INSERT INTO chi_tiet_don_hang (ma_don_hang, ma_sku, so_luong, don_gia, thanh_tien_dong)
+        SELECT @ma_don_hang, a.ma_sku_tang, a.so_luong_tang, 0, 0
+        FROM @ap a
+        WHERE a.ma_sku_tang IS NOT NULL AND a.so_luong_tang > 0;
+
         IF @hinh_thuc_nhan_hang = 'GIAO_HANG'
         BEGIN
             INSERT INTO van_don (ma_don_hang, ma_nhan_vien_giao_hang)
-            VALUES (@ma_don_hang, NULL);
+            VALUES (@ma_don_hang, @ma_nhan_vien_giao_hang);
         END
 
-        -- Đơn mới tạo chỉ ở trạng thái Chờ xác nhận (chưa hoàn tất, chưa thu tiền)
-        -- để còn hủy được nếu nhập sai. Người dùng bấm Xác nhận trên trang Đơn hàng
-        -- (sp_XacNhanDonHang) thì đơn mới chuyển Hoàn tất / Đã xác nhận.
+        -- Đơn mới tạo chỉ ở trạng thái Chờ xác nhận (chưa hoàn tất, chưa thu tiền).
         UPDATE don_hang
         SET trang_thai = 'CHO_XAC_NHAN',
             trang_thai_thanh_toan = 'UNPAID'
         WHERE ma_don_hang = @ma_don_hang;
 
-    COMMIT TRANSACTION;
-    SELECT ma_don_hang, ma_code_don_hang FROM don_hang WHERE ma_don_hang = @ma_don_hang;
+        COMMIT TRANSACTION;
+        SELECT ma_don_hang, ma_code_don_hang FROM don_hang WHERE ma_don_hang = @ma_don_hang;
     END TRY
     BEGIN CATCH
         IF XACT_STATE() <> 0 ROLLBACK TRANSACTION;
@@ -822,9 +964,19 @@ BEGIN
     END
 
     IF @hinh_thuc = 'GIAO_HANG'
+    BEGIN
+        -- Đơn giao: chốt đơn và chuyển vận đơn sang Chưa giao để nhân viên
+        -- giao hàng thấy đơn và bấm Giao hàng.
         UPDATE don_hang
         SET trang_thai = 'CONFIRMED'
         WHERE ma_don_hang = @ma_don_hang;
+
+        UPDATE van_don
+        SET trang_thai = 'CHUA_GIAO',
+            ngay_cap_nhat = SYSDATETIME()
+        WHERE ma_don_hang = @ma_don_hang
+          AND trang_thai = 'CHUA_HOAN_THANH';
+    END
     ELSE
         UPDATE don_hang
         SET trang_thai = 'COMPLETED',
@@ -1059,6 +1211,205 @@ BEGIN
     INNER JOIN san_pham_sku sp ON sp.ma_sku = tk.ma_sku
     INNER JOIN mau_san_pham msp ON msp.ma_mau_san_pham = sp.ma_mau_san_pham
     WHERE tk.ma_ke_hang = @ma_ke_hang;
+END;
+GO
+
+-- sp_DieuChinhTonKho: điều chỉnh tồn tay, chỉ tầng SQL được ghi so_luong.
+-- Chống ghi đè: chỉ cập nhật khi so_luong hiện tại đúng bằng @so_luong_cu.
+-- Gọi trong transaction của caller; nếu gọi rời thì tự mở/đóng transaction.
+CREATE PROCEDURE sp_DieuChinhTonKho
+    @ma_sku INT,
+    @so_luong_moi INT,
+    @so_luong_cu INT,
+    @ma_nguoi_thuc_hien INT = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    DECLARE @mo_tran BIT = CASE WHEN @@TRANCOUNT = 0 THEN 1 ELSE 0 END;
+
+    BEGIN TRY
+        IF @mo_tran = 1 BEGIN TRANSACTION;
+
+        IF @so_luong_moi IS NULL OR @so_luong_moi < 0
+            THROW 50001, N'Số lượng tồn không được âm.', 1;
+
+        IF NOT EXISTS (SELECT 1 FROM san_pham_sku WHERE ma_sku = @ma_sku)
+            THROW 50002, N'Không tìm thấy sản phẩm này.', 1;
+
+        UPDATE san_pham_sku
+        SET so_luong = @so_luong_moi
+        WHERE ma_sku = @ma_sku AND so_luong = @so_luong_cu;
+
+        IF @@ROWCOUNT = 0
+            THROW 50003, N'Tồn kho vừa thay đổi, vui lòng tải lại và nhập lại.', 1;
+
+        IF @so_luong_moi <> @so_luong_cu
+            INSERT INTO nhat_ky_ton_kho (ma_sku, loai_bien_dong, so_luong_thay_doi, ma_nguoi_thuc_hien)
+            VALUES (@ma_sku, 'DIEU_CHINH_TAY', @so_luong_moi - @so_luong_cu, @ma_nguoi_thuc_hien);
+
+        IF @mo_tran = 1 COMMIT TRANSACTION;
+    END TRY
+    BEGIN CATCH
+        IF @mo_tran = 1 AND @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+        THROW;
+    END CATCH
+END;
+GO
+
+-- sp_ChuyenHangKho: chuyển hàng giữa kệ/khu trong một transaction,
+-- trừ nguồn có điều kiện (không âm) rồi cộng đích; chỉ tầng SQL ghi ton_kho_*.
+CREATE PROCEDURE sp_ChuyenHangKho
+    @ma_sku INT,
+    @loai_nguon VARCHAR(5),          -- KE | KHU
+    @ma_khu_nguon INT = NULL,
+    @ma_ke_nguon INT = NULL,
+    @ma_khu_dich INT,
+    @ma_ke_dich INT = NULL,          -- NULL = đích là khu
+    @so_luong INT,
+    @ma_nguoi_thuc_hien INT = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    DECLARE @mo_tran BIT = CASE WHEN @@TRANCOUNT = 0 THEN 1 ELSE 0 END;
+    DECLARE @la_ke_nguon BIT = CASE WHEN @loai_nguon = 'KE' THEN 1 ELSE 0 END;
+    DECLARE @la_ke_dich BIT = CASE WHEN @ma_ke_dich IS NOT NULL THEN 1 ELSE 0 END;
+
+    BEGIN TRY
+        IF @mo_tran = 1 BEGIN TRANSACTION;
+
+        IF @so_luong IS NULL OR @so_luong <= 0
+            THROW 50011, N'Số lượng chuyển phải lớn hơn 0.', 1;
+        IF NOT EXISTS (SELECT 1 FROM san_pham_sku WHERE ma_sku = @ma_sku)
+            THROW 50012, N'Không tìm thấy sản phẩm này.', 1;
+        IF (@la_ke_nguon = 1 AND @la_ke_dich = 1 AND @ma_ke_nguon = @ma_ke_dich)
+            OR (@la_ke_nguon = 0 AND @la_ke_dich = 0 AND @ma_khu_nguon = @ma_khu_dich)
+            THROW 50013, N'Vị trí đích phải khác vị trí nguồn.', 1;
+
+        -- Trừ nguồn, chỉ thành công khi còn đủ số lượng tại thời điểm ghi.
+        IF @la_ke_nguon = 1
+        BEGIN
+            IF NOT EXISTS (SELECT 1 FROM ke_hang WHERE ma_ke_hang = @ma_ke_nguon)
+                THROW 50014, N'Không tìm thấy kệ hàng nguồn.', 1;
+            UPDATE ton_kho_ke_hang SET so_luong = so_luong - @so_luong
+            WHERE ma_sku = @ma_sku AND ma_ke_hang = @ma_ke_nguon AND so_luong >= @so_luong;
+        END
+        ELSE
+        BEGIN
+            IF NOT EXISTS (SELECT 1 FROM khu_vuc_kho WHERE ma_khu_vuc = @ma_khu_nguon)
+                THROW 50015, N'Không tìm thấy khu hàng nguồn.', 1;
+            UPDATE ton_kho_khu SET so_luong = so_luong - @so_luong
+            WHERE ma_sku = @ma_sku AND ma_khu_vuc = @ma_khu_nguon AND so_luong >= @so_luong;
+        END
+
+        IF @@ROWCOUNT = 0
+            THROW 50016, N'Số lượng ở vị trí nguồn đã thay đổi, vui lòng tải lại.', 1;
+
+        -- Dọn dòng nguồn đã về 0.
+        IF @la_ke_nguon = 1
+            DELETE FROM ton_kho_ke_hang WHERE ma_sku = @ma_sku AND ma_ke_hang = @ma_ke_nguon AND so_luong = 0;
+        ELSE
+            DELETE FROM ton_kho_khu WHERE ma_sku = @ma_sku AND ma_khu_vuc = @ma_khu_nguon AND so_luong = 0;
+
+        -- Cộng đích (upsert), bắt tranh chấp khóa chính rồi cộng tiếp.
+        IF @la_ke_dich = 1
+        BEGIN
+            IF NOT EXISTS (SELECT 1 FROM ke_hang WHERE ma_ke_hang = @ma_ke_dich)
+                THROW 50017, N'Không tìm thấy kệ hàng đích.', 1;
+            UPDATE ton_kho_ke_hang SET so_luong = so_luong + @so_luong
+            WHERE ma_sku = @ma_sku AND ma_ke_hang = @ma_ke_dich;
+            IF @@ROWCOUNT = 0
+            BEGIN
+                BEGIN TRY
+                    INSERT INTO ton_kho_ke_hang (ma_sku, ma_ke_hang, so_luong)
+                    VALUES (@ma_sku, @ma_ke_dich, @so_luong);
+                END TRY
+                BEGIN CATCH
+                    IF ERROR_NUMBER() IN (2601, 2627)
+                        UPDATE ton_kho_ke_hang SET so_luong = so_luong + @so_luong
+                        WHERE ma_sku = @ma_sku AND ma_ke_hang = @ma_ke_dich;
+                    ELSE THROW;
+                END CATCH
+            END
+        END
+        ELSE
+        BEGIN
+            IF NOT EXISTS (SELECT 1 FROM khu_vuc_kho WHERE ma_khu_vuc = @ma_khu_dich)
+                THROW 50018, N'Không tìm thấy khu hàng đích.', 1;
+            UPDATE ton_kho_khu SET so_luong = so_luong + @so_luong
+            WHERE ma_sku = @ma_sku AND ma_khu_vuc = @ma_khu_dich;
+            IF @@ROWCOUNT = 0
+            BEGIN
+                BEGIN TRY
+                    INSERT INTO ton_kho_khu (ma_sku, ma_khu_vuc, so_luong)
+                    VALUES (@ma_sku, @ma_khu_dich, @so_luong);
+                END TRY
+                BEGIN CATCH
+                    IF ERROR_NUMBER() IN (2601, 2627)
+                        UPDATE ton_kho_khu SET so_luong = so_luong + @so_luong
+                        WHERE ma_sku = @ma_sku AND ma_khu_vuc = @ma_khu_dich;
+                    ELSE THROW;
+                END CATCH
+            END
+        END
+
+        INSERT INTO nhat_ky_ton_kho (ma_sku, loai_bien_dong, so_luong_thay_doi, ma_nguoi_thuc_hien, ma_ke_hang)
+        VALUES (@ma_sku, 'CHUYEN_KE', @so_luong, @ma_nguoi_thuc_hien, @ma_ke_dich);
+
+        IF @mo_tran = 1 COMMIT TRANSACTION;
+    END TRY
+    BEGIN CATCH
+        IF @mo_tran = 1 AND @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+        THROW;
+    END CATCH
+END;
+GO
+
+-- sp_GoHangKhoiViTri: gỡ hẳn một dòng xếp hàng (kệ hoặc khu) khi chuyển hết hàng đi.
+-- Chỉ tầng SQL được xóa ton_kho_*; chặn nếu đơn đang hoạt động còn tham chiếu
+-- vị trí này (phan_bo_xuat_kho_theo_ke/khu), tránh mất vị trí xuất kho của đơn.
+CREATE PROCEDURE sp_GoHangKhoiViTri
+    @ma_sku INT,
+    @loai_vi_tri VARCHAR(5),         -- KE | KHU
+    @ma_khu_vuc INT = NULL,
+    @ma_ke_hang INT = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    DECLARE @mo_tran BIT = CASE WHEN @@TRANCOUNT = 0 THEN 1 ELSE 0 END;
+    DECLARE @la_ke BIT = CASE WHEN @loai_vi_tri = 'KE' THEN 1 ELSE 0 END;
+
+    BEGIN TRY
+        IF @mo_tran = 1 BEGIN TRANSACTION;
+
+        IF @la_ke = 1
+        BEGIN
+            IF EXISTS (SELECT 1 FROM phan_bo_xuat_kho_theo_ke
+                       WHERE ma_sku = @ma_sku AND ma_ke_hang = @ma_ke_hang)
+                THROW 50021, N'Vị trí này đang được đơn xuất kho tham chiếu. Hãy xử lý/hủy đơn trước.', 1;
+
+            DELETE FROM ton_kho_ke_hang WHERE ma_sku = @ma_sku AND ma_ke_hang = @ma_ke_hang;
+        END
+        ELSE
+        BEGIN
+            IF EXISTS (SELECT 1 FROM phan_bo_xuat_kho_theo_khu
+                       WHERE ma_sku = @ma_sku AND ma_khu_vuc = @ma_khu_vuc)
+                THROW 50022, N'Vị trí này đang được đơn xuất kho tham chiếu. Hãy xử lý/hủy đơn trước.', 1;
+
+            DELETE FROM ton_kho_khu WHERE ma_sku = @ma_sku AND ma_khu_vuc = @ma_khu_vuc;
+        END
+
+        IF @@ROWCOUNT = 0
+            THROW 50023, N'Không tìm thấy hàng ở vị trí này (có thể đã được gỡ trước đó).', 1;
+
+        IF @mo_tran = 1 COMMIT TRANSACTION;
+    END TRY
+    BEGIN CATCH
+        IF @mo_tran = 1 AND @@TRANCOUNT > 0 ROLLBACK TRANSACTION;
+        THROW;
+    END CATCH
 END;
 GO
 
@@ -1600,6 +1951,37 @@ BEGIN
 END;
 GO
 
+CREATE OR ALTER TRIGGER trg_donhang_hoan_luot_khuyenmai
+ON don_hang
+AFTER UPDATE
+AS
+BEGIN
+    SET NOCOUNT ON;
+    IF TRIGGER_NESTLEVEL(OBJECT_ID('trg_donhang_hoan_luot_khuyenmai')) > 1 RETURN;
+    IF NOT UPDATE(trang_thai) RETURN;
+
+    DECLARE @don TABLE (ma_don_hang INT PRIMARY KEY);
+    INSERT INTO @don (ma_don_hang)
+    SELECT i.ma_don_hang
+    FROM inserted i
+    INNER JOIN deleted d ON d.ma_don_hang = i.ma_don_hang
+    WHERE i.trang_thai IN ('CANCELLED', 'DA_TRA')
+      AND ISNULL(d.trang_thai, '') NOT IN ('CANCELLED', 'DA_TRA');
+    IF @@ROWCOUNT = 0 RETURN;
+
+    UPDATE km
+    SET km.so_lan_da_dung = CASE WHEN km.so_lan_da_dung >= g.so_luot
+                                THEN km.so_lan_da_dung - g.so_luot ELSE 0 END
+    FROM khuyen_mai km
+    INNER JOIN (
+        SELECT k.ma_khuyen_mai, COUNT(*) AS so_luot
+        FROM don_hang_khuyen_mai k
+        INNER JOIN @don dh ON dh.ma_don_hang = k.ma_don_hang
+        GROUP BY k.ma_khuyen_mai
+    ) g ON g.ma_khuyen_mai = km.ma_khuyen_mai;
+END;
+GO
+
 -- Email nhân viên chỉ nhận đuôi @gmail.com.
 ALTER TABLE nguoi_dung
 ADD CONSTRAINT CK_nguoidung_email_gmail CHECK (
@@ -1709,7 +2091,7 @@ END
 GO
 
 -- 3) sp_TaoSanPham: nhận ngày lô, sinh mã SKU.
-CREATE PROCEDURE sp_TaoSanPham
+CREATE OR ALTER PROCEDURE sp_TaoSanPham
     @ten_san_pham NVARCHAR(150),
     @gia_tien DECIMAL(15,2),
     @so_luong INT,
@@ -1721,8 +2103,9 @@ CREATE PROCEDURE sp_TaoSanPham
     @mo_ta NVARCHAR(MAX) = NULL,
     @duong_dan_hinh_anh VARCHAR(255) = NULL,
     @ma_code_ten_sp VARCHAR(50) = NULL,
-    @ngay_lo_hang DATE = NULL,   -- Ngay lo hang (ngay/thang/nam) quan ly chon tren giao dien
-    @ma_nguoi_thuc_hien INT = NULL
+    @ngay_lo_hang DATE = NULL,
+    @ma_nguoi_thuc_hien INT = NULL,
+    @gia_von DECIMAL(15,2) = 0
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -1734,13 +2117,18 @@ BEGIN
         RETURN;
     END
 
-    IF @gia_tien < 0 OR @so_luong < 0
+    IF @gia_tien < 0 OR @so_luong < 0 OR @gia_von < 0
     BEGIN
-        RAISERROR (N'Giá tiền và số lượng phải lớn hơn hoặc bằng 0.', 16, 1);
+        RAISERROR (N'Giá tiền, giá vốn và số lượng phải lớn hơn hoặc bằng 0.', 16, 1);
         RETURN;
     END
 
-    -- Ngày lô bắt buộc; mã lô L+yyMMdd; tháng/năm sinh mã SKU.
+    IF @gia_von > @gia_tien
+    BEGIN
+        RAISERROR (N'Giá vốn không được lớn hơn giá bán.', 16, 1);
+        RETURN;
+    END
+
     IF @ngay_lo_hang IS NULL
     BEGIN
         RAISERROR (N'Vui lòng chọn ngày lô hàng.', 16, 1);
@@ -1748,7 +2136,6 @@ BEGIN
     END
     DECLARE @ma_code_lo_hang NVARCHAR(50) = N'L' + FORMAT(@ngay_lo_hang, 'yyMMdd');
 
-    -- Chất liệu + màu sắc bắt buộc; mỗi thuộc tính tối đa 3 ký tự.
     IF @chat_lieu IS NULL OR LTRIM(RTRIM(@chat_lieu)) = N''
     BEGIN
         RAISERROR (N'Chất liệu không được để trống.', 16, 1);
@@ -1763,12 +2150,10 @@ BEGIN
     IF @ma_code_ten_sp IS NULL OR LTRIM(RTRIM(@ma_code_ten_sp)) = N''
         SET @ma_code_ten_sp = LEFT(UPPER(REPLACE(dbo.fn_BoDauTiengViet(@ten_san_pham), ' ', '')), 6);
 
-    -- Đoạn thuộc tính: bỏ dấu, in hoa, bỏ khoảng trắng.
     DECLARE @ma_thuoctinh VARCHAR(6) =
         LEFT(UPPER(REPLACE(dbo.fn_BoDauTiengViet(@chat_lieu), ' ', '')), 3)
         + LEFT(UPPER(REPLACE(dbo.fn_BoDauTiengViet(@mau_sac), ' ', '')), 3);
 
-    -- Danh mục: tra theo tên; chưa có thì tự tạo.
     DECLARE @ten_dm_chuan NVARCHAR(100) = ISNULL(NULLIF(LTRIM(RTRIM(@danh_muc)), N''), N'Chua phan loai');
     DECLARE @ma_danh_muc INT;
     DECLARE @ma_nhom_hang VARCHAR(10);
@@ -1806,7 +2191,6 @@ BEGIN
     BEGIN TRY
         BEGIN TRANSACTION;
 
-        -- Tìm-hoặc-tạo lô theo ngày.
         DECLARE @ma_lo_hang INT;
         SELECT @ma_lo_hang = ma_lo_hang FROM lo_hang WHERE ma_code_lo_hang = @ma_code_lo_hang;
         IF @ma_lo_hang IS NULL
@@ -1825,7 +2209,6 @@ BEGIN
                 THROW 50000, N'Khong xac dinh duoc lo hang.', 1;
         END
 
-        -- Tăng bộ đếm nguyên tử.
         UPDATE bo_dem_ma_sku_theo_thang
         SET so_luong_da_dung = so_luong_da_dung + 1
         OUTPUT INSERTED.so_luong_da_dung INTO @dem_ra
@@ -1850,7 +2233,6 @@ BEGIN
 
         SELECT @so_thu_tu = so_thu_tu FROM @dem_ra;
 
-        -- Mã SKU: NHÓM-TÊN-THUỘC TÍNH-YYMM###.
         DECLARE @ma_code_sku VARCHAR(50) =
             @ma_nhom_hang + '-' + @ma_code_ten_sp + '-' + @ma_thuoctinh + '-' + @yymm + RIGHT('000' + CONVERT(VARCHAR(10), @so_thu_tu), 3);
 
@@ -1861,8 +2243,8 @@ BEGIN
 
         DECLARE @ma_mau_san_pham INT = SCOPE_IDENTITY();
 
-        INSERT INTO san_pham_sku (ma_code_sku, ma_mau_san_pham, ma_lo_hang, gia_tien, so_luong)
-        VALUES (@ma_code_sku, @ma_mau_san_pham, @ma_lo_hang, @gia_tien, @so_luong);
+        INSERT INTO san_pham_sku (ma_code_sku, ma_mau_san_pham, ma_lo_hang, gia_tien, gia_von, so_luong)
+        VALUES (@ma_code_sku, @ma_mau_san_pham, @ma_lo_hang, @gia_tien, @gia_von, @so_luong);
 
         SET @ma_sku = SCOPE_IDENTITY();
 
@@ -1878,7 +2260,7 @@ BEGIN
     END CATCH
 
     SELECT sp.ma_sku, sp.ma_code_sku, m.ten_san_pham, m.duong_dan_hinh_anh,
-           sp.gia_tien, sp.so_luong, dm.ten_danh_muc AS danh_muc, m.nhan_hieu, m.loai_san_pham,
+           sp.gia_tien, sp.gia_von, sp.so_luong, dm.ten_danh_muc AS danh_muc, m.nhan_hieu, m.loai_san_pham,
            m.chat_lieu, m.mau_sac,
            lh.ma_code_lo_hang AS lo_hang
     FROM san_pham_sku sp
@@ -2168,7 +2550,7 @@ IF NOT EXISTS (SELECT 1 FROM sys.indexes
     CREATE UNIQUE INDEX UX_nguoidung_cccd ON nguoi_dung(cccd) WHERE cccd IS NOT NULL;
 GO
 
-CREATE PROCEDURE sp_CapNhatNhanVien
+CREATE OR ALTER PROCEDURE sp_CapNhatNhanVien
     @ma_nguoi_dung INT,
     @ma_nguoi_thuc_hien INT,
     @ten_dang_nhap VARCHAR(50),
@@ -2263,18 +2645,10 @@ BEGIN
         END
     END
 
-    IF EXISTS (SELECT 1 FROM vai_tro WHERE ma_vai_tro = @ma_vai_tro AND co_quyen_huy_don = 1)
-    AND EXISTS (
-        SELECT 1 FROM nguoi_dung nd
-        INNER JOIN vai_tro vt ON vt.ma_vai_tro = nd.ma_vai_tro
-        WHERE vt.co_quyen_huy_don = 1 AND nd.trang_thai_hoat_dong = 1
-          AND nd.ma_nguoi_dung <> @ma_nguoi_dung
-    )
-    BEGIN
-        RAISERROR (N'Không được có nhiều hơn 1 quản lý.', 16, 1);
-        RETURN;
-    END
-
+    -- Đọc trạng thái CŨ trước khi kiểm tra giới hạn: chỉ chặn khi tài khoản này
+    -- THỰC SỰ trở thành quản lý đang hoạt động (thêm mới, đổi vai trò, hoặc
+    -- kích hoạt lại). Nếu đã là quản lý đang hoạt động từ trước thì sửa hồ sơ
+    -- không bị chặn, kể cả khi dữ liệu cũ đang có hơn 2 quản lý.
     DECLARE @ho_ten_cu NVARCHAR(100), @ma_vaitro_cu INT, @sdt_cu VARCHAR(20),
             @ngaysinh_cu DATE, @gioitinh_cu NVARCHAR(10), @diachi_cu NVARCHAR(255),
             @trangthai_cu BIT, @email_cu VARCHAR(255),
@@ -2285,6 +2659,29 @@ BEGIN
            @trangthai_cu = trang_thai_hoat_dong, @email_cu = email,
            @cccd_cu = cccd, @stk_cu = stk_ngan_hang, @chinhanh_cu = chi_nhanh_ngan_hang
     FROM nguoi_dung WHERE ma_nguoi_dung = @ma_nguoi_dung;
+
+    -- Tối đa 2 quản lý đang hoạt động. Chỉ chặn khi tài khoản này THỰC SỰ trở
+    -- thành quản lý đang hoạt động mà trước đó chưa phải: thêm mới, đổi vai trò,
+    -- hoặc kích hoạt lại. Nếu đã là quản lý đang hoạt động từ trước thì sửa hồ sơ
+    -- không bị chặn, kể cả khi dữ liệu cũ đang có hơn 2 quản lý.
+    -- Bỏ qua chính nó (không tự tính mình) để luôn sửa được hồ sơ của mình.
+    -- "Quản lý" = vai trò tên Quản lý hoặc vai trò có quyền hủy đơn (co_quyen_huy_don = 1).
+    IF @trang_thai_hoat_dong = 1
+       AND EXISTS (SELECT 1 FROM vai_tro WHERE ma_vai_tro = @ma_vai_tro
+                   AND (ten_vai_tro = N'Quản lý' OR co_quyen_huy_don = 1))
+       AND NOT (ISNULL(@trangthai_cu, 0) = 1
+                AND EXISTS (SELECT 1 FROM vai_tro WHERE ma_vai_tro = @ma_vaitro_cu
+                            AND (ten_vai_tro = N'Quản lý' OR co_quyen_huy_don = 1)))
+       AND (SELECT COUNT(*)
+            FROM nguoi_dung nd
+            INNER JOIN vai_tro vt ON vt.ma_vai_tro = nd.ma_vai_tro
+            WHERE (vt.ten_vai_tro = N'Quản lý' OR vt.co_quyen_huy_don = 1)
+              AND nd.trang_thai_hoat_dong = 1
+              AND nd.ma_nguoi_dung <> @ma_nguoi_dung) >= 2
+    BEGIN
+        RAISERROR (N'Không được có nhiều hơn 2 quản lý đang hoạt động. Hãy cho một quản lý nghỉ trước khi thêm hoặc kích hoạt.', 16, 1);
+        RETURN;
+    END
 
     DECLARE @ten_vaitro_cu NVARCHAR(100);
     SELECT @ten_vaitro_cu = ten_vai_tro FROM vai_tro WHERE ma_vai_tro = @ma_vaitro_cu;
@@ -2331,7 +2728,7 @@ END;
 GO
 
 -- sp_TaoNhanVien + sp_CapNhatNhanVien: nhận thêm 4 trường hồ sơ.
-CREATE PROCEDURE sp_TaoNhanVien
+CREATE OR ALTER PROCEDURE sp_TaoNhanVien
     @ten_dang_nhap VARCHAR(50),
     @mat_khau_ma_hoa VARCHAR(255),
     @ho_ten NVARCHAR(100),
@@ -2346,7 +2743,8 @@ CREATE PROCEDURE sp_TaoNhanVien
     @stk_ngan_hang VARCHAR(30) = NULL,
     @chi_nhanh_ngan_hang NVARCHAR(100) = NULL,
     @co_quyen_huy_don BIT = 0,
-    @giao_hang BIT = 0
+    @giao_hang BIT = 0,
+    @trang_thai_hoat_dong BIT = 1
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -2415,25 +2813,30 @@ BEGIN
         END
     END
 
-    IF EXISTS (SELECT 1 FROM vai_tro WHERE ma_vai_tro = @ma_vai_tro AND co_quyen_huy_don = 1)
-    AND EXISTS (
-        SELECT 1 FROM nguoi_dung nd
-        INNER JOIN vai_tro vt ON vt.ma_vai_tro = nd.ma_vai_tro
-        WHERE vt.co_quyen_huy_don = 1 AND nd.trang_thai_hoat_dong = 1
-    )
+    -- Tối đa 2 quản lý đang hoạt động. Tài khoản tạo ở trạng thái "nghỉ làm"
+    -- không tính vào giới hạn, nên chỉ kiểm tra khi tài khoản sẽ đang hoạt động.
+    -- "Quản lý" = vai trò tên Quản lý hoặc vai trò có quyền hủy đơn (co_quyen_huy_don = 1).
+    IF @trang_thai_hoat_dong = 1
+       AND EXISTS (SELECT 1 FROM vai_tro WHERE ma_vai_tro = @ma_vai_tro
+                   AND (ten_vai_tro = N'Quản lý' OR co_quyen_huy_don = 1))
+       AND (SELECT COUNT(*)
+            FROM nguoi_dung nd
+            INNER JOIN vai_tro vt ON vt.ma_vai_tro = nd.ma_vai_tro
+            WHERE (vt.ten_vai_tro = N'Quản lý' OR vt.co_quyen_huy_don = 1)
+              AND nd.trang_thai_hoat_dong = 1) >= 2
     BEGIN
-        RAISERROR (N'Không được có nhiều hơn 1 quản lý.', 16, 1);
+        RAISERROR (N'Không được có nhiều hơn 2 quản lý đang hoạt động. Hãy cho một quản lý nghỉ trước khi thêm.', 16, 1);
         RETURN;
     END
 
     INSERT INTO nguoi_dung (ten_dang_nhap, mat_khau_ma_hoa, ho_ten, ma_vai_tro, email,
                              so_dien_thoai, ngay_sinh, gioi_tinh, thuong_tru,
                              cccd, anh_the, stk_ngan_hang, chi_nhanh_ngan_hang,
-                             phai_doi_mat_khau)
+                             trang_thai_hoat_dong, phai_doi_mat_khau)
     VALUES (@ten_dang_nhap, @mat_khau_ma_hoa, @ho_ten, @ma_vai_tro, @email,
             @so_dien_thoai, @ngay_sinh, @gioi_tinh, @thuong_tru,
             @cccd, @anh_the, @stk_ngan_hang, @chi_nhanh_ngan_hang,
-            1);
+            @trang_thai_hoat_dong, 1);
 
     SELECT nd.ma_nguoi_dung, nd.ten_dang_nhap, nd.ho_ten, vt.ten_vai_tro AS vai_tro, nd.email,
            nd.so_dien_thoai, nd.ngay_sinh, nd.gioi_tinh, vt.giao_hang

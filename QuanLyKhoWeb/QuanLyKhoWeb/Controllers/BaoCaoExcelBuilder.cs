@@ -41,7 +41,11 @@ namespace QuanLyKhoWeb.Controllers
                 if (vm.CheDo == "trahang")
                     dsSheet.Add(DungChiTietTraThang(vm, thang));
                 else
+                {
                     dsSheet.Add(DungChiTietThang(vm, thang));
+                    if (vm.DonHangChiTiet.Count > 0)
+                        dsSheet.Add(DungChiTietDonDayDu(vm, thang));
+                }
             }
 
             return ExcelWriter.Ghi(dsSheet);
@@ -403,6 +407,152 @@ namespace QuanLyKhoWeb.Controllers
                 });
                 b.Merge($"A{b.DongHienTai}:B{b.DongHienTai}");
             }
+
+            b.GhiChuNguon("Cơ sở dữ liệu bán hàng nội bộ, số liệu chốt đến thời điểm xuất file.");
+            b.ChuKy("NGƯỜI LẬP BÁO CÁO", "QUẢN LÝ");
+            return b.ThanhSheet();
+        }
+
+        // =====================================================================
+        //  SHEET CHI TIẾT ĐƠN ĐẦY ĐỦ — mỗi dòng hàng của từng đơn kèm mọi thông tin
+        // =====================================================================
+        private static OSheet DungChiTietDonDayDu(BaoCaoVm vm, int thang)
+        {
+            var b = new ExcelReportBuilder(
+                new double[] { 6, 16, 16, 24, 14, 34, 20, 12, 14, 14, 16, 28, 20, 7, 13, 13, 15, 24, 13, 12, 15, 26 },
+                "VNĐ")
+            {
+                TenSheet = $"Chi tiết đơn đầy đủ T{thang}"
+            };
+
+            var dsDon = vm.DonHangChiTiet;
+            var tongDon = dsDon.Count;
+            var tongDong = dsDon.Sum(x => x.DongHangs.Count);
+            var tongSl = dsDon.Sum(x => x.SoLuong);
+            var tongHang = dsDon.Sum(x => x.TongHang);
+            var tongGiam = dsDon.Sum(x => x.GiamGia);
+            var tongShip = dsDon.Sum(x => x.PhiVanChuyen);
+            var tongVat = dsDon.Sum(x => x.TienThueVat);
+            var tongThu = dsDon.Sum(x => x.ThanhTien);
+            var tongVon = dsDon.Sum(x => x.GiaVon);
+            var tongLoi = dsDon.Sum(x => x.LoiNhuan);
+
+            b.TieuDeHanhChinh(
+                $"CHI TIẾT ĐẦY ĐỦ ĐƠN HÀNG THÁNG {thang}/{vm.Nam}",
+                ("Kỳ báo cáo", $"Tháng {thang}/{vm.Nam}"),
+                ("Số đơn", tongDon.ToString("N0", Vi) + " đơn"),
+                ("Số dòng hàng", tongDong.ToString("N0", Vi) + " dòng"),
+                ("Tổng số lượng", tongSl.ToString("N0", Vi) + " sản phẩm"),
+                ("Tổng tiền hàng", tongHang.ToString("N0", Vi) + " đ"),
+                ("Giảm giá", tongGiam.ToString("N0", Vi) + " đ"),
+                ("Phí vận chuyển", tongShip.ToString("N0", Vi) + " đ"),
+                ("Thuế VAT", tongVat.ToString("N0", Vi) + " đ"),
+                ("Khách đã trả", tongThu.ToString("N0", Vi) + " đ"),
+                ("Tổng giá vốn", tongVon.ToString("N0", Vi) + " đ"),
+                ("Lợi nhuận gộp", tongLoi.ToString("N0", Vi) + " đ"));
+
+            b.AddRow(new() { [0] = ($"Từng dòng hàng của {tongDon} đơn trong tháng {thang}/{vm.Nam}", OStyle.BoldLeft) });
+            b.Merge($"A{b.DongHienTai}:{b.Col(b.SoCot - 1)}{b.DongHienTai}");
+            b.Empty();
+            b.Header(new[]
+            {
+                "STT", "Mã đơn", "Ngày đặt", "Khách hàng", "Điện thoại", "Địa chỉ giao", "Nhân viên",
+                "Hình thức", "Trạng thái", "Thanh toán", "Mã SKU", "Sản phẩm", "Quy cách",
+                "SL", "Đơn giá", "Giá vốn", "Thành tiền dòng", "Khuyến mãi",
+                "Giảm giá đơn", "Phí ship", "Thuế VAT", "Khách trả", "Ghi chú"
+            });
+
+            int stt = 0;
+            foreach (var d in dsDon)
+            {
+                stt++;
+                if (d.DongHangs.Count == 0)
+                {
+                    // Đơn không còn dòng hàng (hiếm): vẫn in dòng tổng của đơn.
+                    b.AddRow(new()
+                    {
+                        [0] = (stt.ToString(), OStyle.TextCenter),
+                        [1] = (d.MaCodeDonHang, OStyle.TextCenter),
+                        [2] = (d.NgayDat.ToString("dd/MM/yyyy HH:mm"), OStyle.TextCenter),
+                        [3] = (d.KhachHang, OStyle.TextLeft),
+                        [4] = (d.DienThoai, OStyle.TextCenter),
+                        [5] = (d.DiaChi, OStyle.TextLeft),
+                        [6] = (d.NhanVien, OStyle.TextLeft),
+                        [7] = (d.HinhThuc, OStyle.TextCenter),
+                        [8] = (d.TrangThai, OStyle.TextCenter),
+                        [9] = (d.ThanhToan, OStyle.TextCenter),
+                        [10] = ("—", OStyle.TextCenter),
+                        [11] = ("(không có dòng hàng)", OStyle.TextLeft),
+                        [12] = ("", OStyle.TextLeft),
+                        [13] = (0, OStyle.Integer),
+                        [14] = (0d, OStyle.Money),
+                        [15] = (0d, OStyle.Money),
+                        [16] = (0d, OStyle.Money),
+                        [17] = (d.KhuyenMai, OStyle.TextLeft),
+                        [18] = ((double)d.GiamGia, OStyle.Money),
+                        [19] = ((double)d.PhiVanChuyen, OStyle.Money),
+                        [20] = ((double)d.TienThueVat, OStyle.Money),
+                        [21] = ((double)d.ThanhTien, OStyle.MoneyBold),
+                        [22] = (d.GhiChu, OStyle.TextLeft)
+                    });
+                    continue;
+                }
+
+                for (int i = 0; i < d.DongHangs.Count; i++)
+                {
+                    var h = d.DongHangs[i];
+                    bool dongDau = i == 0;
+                    var ten = h.LaHangTang ? h.TenSanPham + " (hàng tặng)" : h.TenSanPham;
+                    b.AddRow(new()
+                    {
+                        [0] = (dongDau ? stt.ToString() : "", OStyle.TextCenter),
+                        [1] = (dongDau ? d.MaCodeDonHang : "", OStyle.TextCenter),
+                        [2] = (dongDau ? d.NgayDat.ToString("dd/MM/yyyy HH:mm") : "", OStyle.TextCenter),
+                        [3] = (dongDau ? d.KhachHang : "", OStyle.TextLeft),
+                        [4] = (dongDau ? d.DienThoai : "", OStyle.TextCenter),
+                        [5] = (dongDau ? d.DiaChi : "", OStyle.TextLeft),
+                        [6] = (dongDau ? d.NhanVien : "", OStyle.TextLeft),
+                        [7] = (dongDau ? d.HinhThuc : "", OStyle.TextCenter),
+                        [8] = (dongDau ? d.TrangThai : "", OStyle.TextCenter),
+                        [9] = (dongDau ? d.ThanhToan : "", OStyle.TextCenter),
+                        [10] = (h.MaCodeSku, OStyle.TextCenter),
+                        [11] = (ten, OStyle.TextLeft),
+                        [12] = (h.QuyCach, OStyle.TextLeft),
+                        [13] = (h.SoLuong, OStyle.Integer),
+                        [14] = ((double)h.DonGia, OStyle.Money),
+                        [15] = ((double)h.GiaVon, OStyle.Money),
+                        [16] = ((double)h.ThanhTienDong, OStyle.MoneyBold),
+                        [17] = (dongDau ? d.KhuyenMai : "", OStyle.TextLeft),
+                        [18] = (dongDau ? (double)d.GiamGia : 0d, OStyle.Money),
+                        [19] = (dongDau ? (double)d.PhiVanChuyen : 0d, OStyle.Money),
+                        [20] = (dongDau ? (double)d.TienThueVat : 0d, OStyle.Money),
+                        // "Khách trả" là số tiền của cả đơn nên chỉ ghi ở dòng đầu.
+                        [21] = (dongDau ? (double)d.ThanhTien : 0d, OStyle.MoneyBold),
+                        [22] = (dongDau ? d.GhiChu : "", OStyle.TextLeft)
+                    });
+                }
+            }
+
+            b.AddRow(new()
+            {
+                [0] = ("TỔNG CỘNG", OStyle.TotalCenter),
+                [1] = ($"{tongDon} đơn", OStyle.TotalLeft),
+                [3] = ($"{tongDong} dòng hàng", OStyle.TotalLeft),
+                [13] = (tongSl, OStyle.IntegerTotal),
+                [16] = ((double)dsDon.Sum(x => x.DongHangs.Sum(h => h.ThanhTienDong)), OStyle.MoneyTotal),
+                [18] = ((double)tongGiam, OStyle.MoneyTotal),
+                [19] = ((double)tongShip, OStyle.MoneyTotal),
+                [20] = ((double)tongVat, OStyle.MoneyTotal),
+                [21] = ((double)tongThu, OStyle.MoneyTotal)
+            });
+            b.Merge($"A{b.DongHienTai}:B{b.DongHienTai}");
+
+            b.AddRow(new()
+            {
+                [0] = ($"Tổng giá vốn {tongVon.ToString("N0", Vi)} đ · Lợi nhuận gộp {tongLoi.ToString("N0", Vi)} đ "
+                       + "(= khách trả − phí ship − giá vốn). Hàng tặng vẫn tính giá vốn và trừ tồn kho.", OStyle.Meta)
+            });
+            b.Merge($"A{b.DongHienTai}:{b.Col(b.SoCot - 1)}{b.DongHienTai}");
 
             b.GhiChuNguon("Cơ sở dữ liệu bán hàng nội bộ, số liệu chốt đến thời điểm xuất file.");
             b.ChuKy("NGƯỜI LẬP BÁO CÁO", "QUẢN LÝ");

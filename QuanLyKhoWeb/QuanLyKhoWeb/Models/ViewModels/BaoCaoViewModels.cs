@@ -35,6 +35,21 @@ namespace QuanLyKhoWeb.Models.ViewModels
         public decimal DoanhThu { get; set; }
     }
 
+    /// <summary>Một dòng hàng của đơn, dùng cho sheet Excel chi tiết đơn đầy đủ.</summary>
+    public class DonHangDongVm
+    {
+        public string MaCodeSku { get; set; } = "";
+        public string TenSanPham { get; set; } = "";
+        public string QuyCach { get; set; } = "";
+        public int SoLuong { get; set; }
+        public decimal DonGia { get; set; }
+        public decimal GiaVon { get; set; }
+        public decimal ThanhTienDong { get; set; }
+
+        /// <summary>Dòng hàng tặng của chương trình "Mua X tặng Y" (đơn giá 0).</summary>
+        public bool LaHangTang { get; set; }
+    }
+
     /// <summary>Một đơn hàng chi tiết dùng cho bảng kê của tháng.</summary>
     public class DonHangChiTietVm
     {
@@ -43,6 +58,7 @@ namespace QuanLyKhoWeb.Models.ViewModels
         public DateTime NgayDat { get; set; }
         public string KhachHang { get; set; } = "";
         public string DienThoai { get; set; } = "";
+        public string DiaChi { get; set; } = "";
         public string NhanVien { get; set; } = "";
         public string HinhThuc { get; set; } = "";
         public int SoDong { get; set; }
@@ -50,10 +66,27 @@ namespace QuanLyKhoWeb.Models.ViewModels
         public decimal TongHang { get; set; }
         public decimal GiamGia { get; set; }
         public decimal PhiVanChuyen { get; set; }
+
+        /// <summary>Tiền thuế VAT 8% của đơn (0 nếu đơn không áp thuế).</summary>
+        public decimal TienThueVat { get; set; }
+
         public decimal ThanhTien { get; set; }
         public string TrangThai { get; set; } = "";
         public string ThanhToan { get; set; } = "";
         public string SanPham { get; set; } = "";
+
+        /// <summary>Các chương trình khuyến mãi đã áp (nhiều chương trình/đơn).</summary>
+        public string KhuyenMai { get; set; } = "";
+
+        /// <summary>Tổng giá vốn của các dòng hàng trong đơn (hàng tặng tính theo giá vốn).</summary>
+        public decimal GiaVon { get; set; }
+
+        /// <summary>Lợi nhuận gộp = thành tiền khách trả − thuế VAT − phí ship − giá vốn (hàng tặng vẫn tính giá vốn).</summary>
+        public decimal LoiNhuan { get; set; }
+
+        public string GhiChu { get; set; } = "";
+
+        public List<DonHangDongVm> DongHangs { get; set; } = new();
     }
 
     /// <summary>Một tháng của phần thống kê trả hàng (đơn đã trả, hàng đã nhập lại kho, tiền hoàn).</summary>
