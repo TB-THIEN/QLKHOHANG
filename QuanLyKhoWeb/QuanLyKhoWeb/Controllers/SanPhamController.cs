@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using QuanLyKhoWeb.Data;
 using QuanLyKhoWeb.Models.ViewModels;
 using QuanLyKhoWeb.Services.Interfaces;
@@ -146,6 +147,9 @@ namespace QuanLyKhoWeb.Controllers
             QuanLyKhoWeb.Services.KiemTraDauVao.BaoLoiSoNguyen(ModelState, nameof(vm.GiaTien),
                 "Giá tiền phải là số lớn hơn hoặc bằng 0 (không nhập chữ).",
                 nameof(vm.GiaTien));
+            QuanLyKhoWeb.Services.KiemTraDauVao.BaoLoiSoNguyen(ModelState, nameof(vm.GiaVon),
+                "Giá vốn phải là số lớn hơn hoặc bằng 0 (không nhập chữ).",
+                nameof(vm.GiaVon));
 
             var soLuongTrenKe = vm.SoLuongTrenKe ?? 0;
             QuanLyKhoWeb.Services.KiemTraDauVao.BaoLoiSoNguyen(ModelState, nameof(vm.SoLuongTrenKe),
@@ -163,6 +167,10 @@ namespace QuanLyKhoWeb.Controllers
             if (vm.MaKeHang.HasValue && soLuongTrenKe <= 0)
                 ModelState.AddModelError(nameof(vm.SoLuongTrenKe), "Vui lòng nhập số lượng lớn hơn 0 khi chọn kệ.");
 
+            // Giá vốn không được vượt giá bán (SP cũng chặn, báo sớm cho người dùng thấy).
+            if (vm.GiaVon.HasValue && vm.GiaTien.HasValue && vm.GiaVon.Value > vm.GiaTien.Value)
+                ModelState.AddModelError(nameof(vm.GiaVon), "Giá vốn không được lớn hơn giá bán.");
+
             if (!ModelState.IsValid) return View(vm);
 
             // Lưu ảnh vào wwwroot/images/products với tên ngẫu nhiên (tránh trùng/đè file, tránh
@@ -178,6 +186,7 @@ namespace QuanLyKhoWeb.Controllers
                 var p = new DynamicParameters();
                 p.Add("@ten_san_pham", vm.TenSanPham);
                 p.Add("@gia_tien", vm.GiaTien!.Value);
+                p.Add("@gia_von", vm.GiaVon ?? 0);
                 p.Add("@so_luong", soLuongTrenKe);
                 p.Add("@danh_muc", vm.DanhMuc);
                 p.Add("@nhan_hieu", vm.NhanHieu);
@@ -279,6 +288,7 @@ namespace QuanLyKhoWeb.Controllers
                 ChatLieu = m.ChatLieu,
                 MauSac = m.MauSac,
                 GiaTien = s.GiaTien,
+                GiaVon = s.GiaVon,
                 SoLuong = s.SoLuong,
                 MoTa = m.MoTa,
                 HinhAnhHienTai = string.Join("|", dsAnh)
@@ -300,6 +310,11 @@ namespace QuanLyKhoWeb.Controllers
             QuanLyKhoWeb.Services.KiemTraDauVao.BaoLoiSoNguyen(ModelState, nameof(vm.SoLuong),
                 "Số lượng phải là số nguyên lớn hơn hoặc bằng 0 (không nhập chữ hay số thập phân).",
                 nameof(vm.SoLuong));
+            QuanLyKhoWeb.Services.KiemTraDauVao.BaoLoiSoNguyen(ModelState, nameof(vm.GiaVon),
+                "Giá vốn phải là số lớn hơn hoặc bằng 0 (không nhập chữ).",
+                nameof(vm.GiaVon));
+            if (vm.GiaVon > vm.GiaTien)
+                ModelState.AddModelError(nameof(vm.GiaVon), "Giá vốn không được lớn hơn giá bán.");
 
             // Ảnh đang có của sản phẩm (dùng để kiểm tra số lượng và lọc đường dẫn lạ)
             var dsAnhCu = await LayDanhSachAnhAsync(s.MaMauSanPham);
@@ -357,6 +372,7 @@ namespace QuanLyKhoWeb.Controllers
                 m.MauSac = string.IsNullOrWhiteSpace(vm.MauSac) ? null : vm.MauSac.Trim();
                 m.MoTa = string.IsNullOrWhiteSpace(vm.MoTa) ? null : vm.MoTa.Trim();
                 s.GiaTien = vm.GiaTien;
+                s.GiaVon = vm.GiaVon;
 
                 // Ảnh: sắp theo thứ tự người dùng chọn; ảnh đầu tiên làm ảnh đại diện.
                 dsAnhThemFile = await LuuAnhAsync(vm.HinhAnhMois);
@@ -364,19 +380,20 @@ namespace QuanLyKhoWeb.Controllers
                 dsAnhSau = SapXepAnh(vm.ThuTuAnh, dsAnhThemFile, dsAnhCu, coThongTinThuTu);
                 await CapNhatAnhAsync(m, dsAnhSau);
 
-                // Đổi tồn tay: giữ vết trong nhật ký để đối chiếu sau này
-                var chenhLech = vm.SoLuong - s.SoLuong;
-                if (chenhLech != 0)
+                // Đổi tồn tay: chỉ tầng SQL ghi so_luong (sp_DieuChinhTonKho),
+                // chạy cùng transaction với các cột sản phẩm để không lệch nửa đường.
+                if (vm.SoLuong != s.SoLuong)
                 {
                     var maNguoi = int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var uid) ? uid : (int?)null;
-                    s.SoLuong = vm.SoLuong;
-                    _context.NhatKyTonKhos.Add(new QuanLyKhoWeb.Models.Entities.NhatKyTonKho
-                    {
-                        MaSku = s.MaSku,
-                        LoaiBienDong = "DIEU_CHINH_TAY",
-                        SoLuongThayDoi = chenhLech,
-                        MaNguoiThucHien = maNguoi
-                    });
+                    var conn = _context.Database.GetDbConnection();
+                    if (conn.State != ConnectionState.Open) await conn.OpenAsync();
+                    var pTon = new DynamicParameters();
+                    pTon.Add("@ma_sku", s.MaSku);
+                    pTon.Add("@so_luong_moi", vm.SoLuong);
+                    pTon.Add("@so_luong_cu", s.SoLuong);
+                    pTon.Add("@ma_nguoi_thuc_hien", maNguoi);
+                    await conn.ExecuteAsync("sp_DieuChinhTonKho", pTon,
+                        transaction: txEdit.GetDbTransaction(), commandType: CommandType.StoredProcedure);
                 }
                 await _context.SaveChangesAsync();
                 await txEdit.CommitAsync();
@@ -588,6 +605,12 @@ namespace QuanLyKhoWeb.Controllers
                 TempData["Loi"] = $"Không thể xóa {s.MaCodeSku} vì sản phẩm đã có trong đơn hàng.";
                 return RedirectToAction(nameof(Details), new { id });
             }
+            // Phân bổ xuất kho chỉ do trigger đơn hàng xóa; còn dòng thì chặn.
+            if (await _context.PhanBoXuatKhoTheoKes.AnyAsync(p => p.MaSku == id))
+            {
+                TempData["Loi"] = $"Không thể xóa {s.MaCodeSku} vì đang có phân bổ xuất kho. Hãy xử lý/hủy đơn trước.";
+                return RedirectToAction(nameof(Details), new { id });
+            }
 
             var mau = s.MaMauSanPhamNavigation;
             var maCode = s.MaCodeSku;
@@ -601,9 +624,8 @@ namespace QuanLyKhoWeb.Controllers
                 // 1. Xóa dòng phiếu nhập (trigger tự tính lại tổng phiếu)
                 _context.ChiTietPhieuNhapKhos.RemoveRange(_context.ChiTietPhieuNhapKhos.Where(c => c.MaSku == id));
 
-                // 2. Xóa vị trí kệ, phân bổ xuất kho, nhật ký tồn kho
-                _context.TonKhoKeHangs.RemoveRange(_context.TonKhoKeHangs.Where(t => t.MaSku == id));
-                _context.PhanBoXuatKhoTheoKes.RemoveRange(_context.PhanBoXuatKhoTheoKes.Where(p => p.MaSku == id));
+                // 2. Xóa nhật ký tồn kho (FK NO_ACTION); vị trí kệ/khu tự xóa theo
+                // khóa ngoại ON DELETE CASCADE của san_pham_sku.
                 _context.NhatKyTonKhos.RemoveRange(_context.NhatKyTonKhos.Where(n => n.MaSku == id));
 
                 // 3. Xóa SKU + dọn mẫu SP nếu hết SKU dùng

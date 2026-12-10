@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using QuanLyKhoWeb.Data;
 using QuanLyKhoWeb.Models.Entities;
 using QuanLyKhoWeb.Services;
@@ -540,31 +541,40 @@ namespace QuanLyKhoWeb.Controllers
                 ModelState.AddModelError(string.Empty, "Vui lòng nhập số lượng thực nhận lớn hơn 0 cho ít nhất 1 sản phẩm.");
             if (!ModelState.IsValid) return View();
 
-            _context.PhieuNhapKhos.Add(phieu);
-            await _context.SaveChangesAsync();
-
-            // Lưu nháp: giữ PENDING, chưa cộng tồn — hoàn tất sau ở trang chi tiết
-            if (luuNhap)
-            {
-                TempData["ThongBao"] = $"Đã lưu nháp phiếu {maCode}. Tồn kho chưa thay đổi, bấm Hoàn tất phiếu khi hàng về.";
-                return RedirectToAction(nameof(ChiTietPhieu), new { id = phieu.MaPhieuNhap });
-            }
-
-            // Tạo phiếu xong cộng tồn kho ngay (sp ghi nhật ký NHAP_KHO + chuyển COMPLETED).
+            // Ghi phiếu + cộng tồn trong CÙNG transaction: lỗi giữa chừng thì
+            // không còn phiếu PENDING mồ côi.
+            await using var tx = await _context.Database.BeginTransactionAsync();
             try
             {
-                using var conn = (SqlConnection)_factory.CreateConnection();
+                _context.PhieuNhapKhos.Add(phieu);
+                await _context.SaveChangesAsync();
+
+                // Lưu nháp: giữ PENDING, chưa cộng tồn — hoàn tất sau ở trang chi tiết
+                if (luuNhap)
+                {
+                    await tx.CommitAsync();
+                    TempData["ThongBao"] = $"Đã lưu nháp phiếu {maCode}. Tồn kho chưa thay đổi, bấm Hoàn tất phiếu khi hàng về.";
+                    return RedirectToAction(nameof(ChiTietPhieu), new { id = phieu.MaPhieuNhap });
+                }
+
+                // Tạo phiếu xong cộng tồn kho ngay (sp ghi nhật ký NHAP_KHO + chuyển COMPLETED).
+                var conn = _context.Database.GetDbConnection();
+                if (conn.State != ConnectionState.Open) await conn.OpenAsync();
                 var p = new DynamicParameters();
                 p.Add("@ma_phieu_nhap", phieu.MaPhieuNhap);
-                await conn.OpenAsync();
-                await conn.ExecuteAsync("sp_HoanTatNhapKho", p, commandType: CommandType.StoredProcedure);
+                await conn.ExecuteAsync("sp_HoanTatNhapKho", p,
+                    transaction: tx.GetDbTransaction(), commandType: CommandType.StoredProcedure);
+
+                await tx.CommitAsync();
                 TempData["ThongBao"] = $"Đã tạo phiếu nhập {maCode} và cộng tồn kho.";
+                return RedirectToAction(nameof(ChiTietPhieu), new { id = phieu.MaPhieuNhap });
             }
             catch (SqlException ex)
             {
-                TempData["Loi"] = $"Đã tạo phiếu {maCode} nhưng chưa cộng được tồn: {ex.Message} Bấm Hoàn tất để thử lại.";
+                // SP có thể đã rollback transaction; chỉ cần thoát, không tạo phiếu dở.
+                TempData["Loi"] = $"Chưa tạo được phiếu nhập: {ex.Message}";
+                return RedirectToAction(nameof(TaoPhieu));
             }
-            return RedirectToAction(nameof(ChiTietPhieu), new { id = phieu.MaPhieuNhap });
         }
 
         // Hoàn tất: +tồn theo số thực nhận, ghi log NHAP_KHO (qua SP).

@@ -111,6 +111,12 @@
                             <input asp-for="GiaTien" type="text" inputmode="numeric" class="form-control money" id="giaTien" placeholder="VD: 1.500.000" />
                             <span asp-validation-for="GiaTien" class="text-danger"></span>
                         </div>
+                        <div>
+                            <label asp-for="GiaVon" class="form-label"></label>
+                            <input asp-for="GiaVon" type="text" inputmode="numeric" class="form-control money" placeholder="VD: 1.100.000" />
+                            <span class="form-hint">Giá nhập hàng, dùng tính lợi nhuận trong báo cáo (không hiện cho khách).</span>
+                            <span asp-validation-for="GiaVon" class="text-danger"></span>
+                        </div>
                     </div>
                 </div>
 

@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using QuanLyKhoWeb.Data;
 using QuanLyKhoWeb.Models.Entities;
 using QuanLyKhoWeb.Models.ViewModels;
@@ -227,11 +228,22 @@ namespace QuanLyKhoWeb.Controllers
         [HttpPost, Authorize(Policy = "SuaKhuHang"), ValidateAntiForgeryToken]
         public async Task<IActionResult> XoaHangKhoiKhu(int maKhuVuc, int maSku)
         {
-            var dong = await _context.TonKhoKhus.FindAsync(maSku, maKhuVuc);
-            if (dong == null) return NotFound();
-            _context.TonKhoKhus.Remove(dong);
-            await _context.SaveChangesAsync();
-            TempData["ThongBao"] = "Đã xóa sản phẩm ra khỏi khu.";
+            // Chỉ tầng SQL được xóa dòng xếp hàng; SP chặn khi đơn còn tham chiếu.
+            try
+            {
+                using var conn = (SqlConnection)_factory.CreateConnection();
+                var p = new DynamicParameters();
+                p.Add("@ma_sku", maSku);
+                p.Add("@loai_vi_tri", "KHU");
+                p.Add("@ma_khu_vuc", maKhuVuc);
+                await conn.OpenAsync();
+                await conn.ExecuteAsync("sp_GoHangKhoiViTri", p, commandType: CommandType.StoredProcedure);
+                TempData["ThongBao"] = "Đã xóa sản phẩm ra khỏi khu.";
+            }
+            catch (SqlException ex)
+            {
+                TempData["Loi"] = ex.Message;
+            }
             return RedirectToAction(nameof(Index));
         }
 
@@ -240,11 +252,21 @@ namespace QuanLyKhoWeb.Controllers
         [HttpPost, Authorize(Policy = "SuaKhuHang"), ValidateAntiForgeryToken]
         public async Task<IActionResult> XoaHangKhoiKe(int maKeHang, int maSku)
         {
-            var dong = await _context.TonKhoKeHangs.FindAsync(maSku, maKeHang);
-            if (dong == null) return NotFound();
-            _context.TonKhoKeHangs.Remove(dong);
-            await _context.SaveChangesAsync();
-            TempData["ThongBao"] = "Đã xóa sản phẩm ra khỏi kệ hàng.";
+            try
+            {
+                using var conn = (SqlConnection)_factory.CreateConnection();
+                var p = new DynamicParameters();
+                p.Add("@ma_sku", maSku);
+                p.Add("@loai_vi_tri", "KE");
+                p.Add("@ma_ke_hang", maKeHang);
+                await conn.OpenAsync();
+                await conn.ExecuteAsync("sp_GoHangKhoiViTri", p, commandType: CommandType.StoredProcedure);
+                TempData["ThongBao"] = "Đã xóa sản phẩm ra khỏi kệ hàng.";
+            }
+            catch (SqlException ex)
+            {
+                TempData["Loi"] = ex.Message;
+            }
             return RedirectToAction(nameof(Index));
         }
 
@@ -306,13 +328,12 @@ namespace QuanLyKhoWeb.Controllers
                 return RedirectToAction(nameof(Index));
             }
 
-            // Đọc dòng tồn nguồn để kiểm tra số lượng còn đủ.
-            TonKhoKhu? nguonKhu = null;
-            TonKhoKeHang? nguonKe = null;
+            // Kiểm tra nguồn (chỉ đọc) để báo lỗi thân thiện; SP kiểm tra lại nguyên tử.
             int soLuongNguon;
             if (laKhuNguon)
             {
-                nguonKhu = await _context.TonKhoKhus.FindAsync(maSku, maKhuNguon!.Value);
+                var nguonKhu = await _context.TonKhoKhus.AsNoTracking()
+                    .FirstOrDefaultAsync(t => t.MaSku == maSku && t.MaKhuVuc == maKhuNguon!.Value);
                 if (nguonKhu == null)
                 {
                     TempData["Loi"] = "Sản phẩm không còn nằm trong khu hàng này.";
@@ -322,7 +343,8 @@ namespace QuanLyKhoWeb.Controllers
             }
             else
             {
-                nguonKe = await _context.TonKhoKeHangs.FindAsync(maSku, maKeNguon!.Value);
+                var nguonKe = await _context.TonKhoKeHangs.AsNoTracking()
+                    .FirstOrDefaultAsync(t => t.MaSku == maSku && t.MaKeHang == maKeNguon!.Value);
                 if (nguonKe == null)
                 {
                     TempData["Loi"] = "Sản phẩm không còn nằm trên kệ hàng này.";
@@ -340,63 +362,39 @@ namespace QuanLyKhoWeb.Controllers
             var moTaDich = laKeDich
                 ? $"kệ hàng ({khuDich.TenKhuVuc})"
                 : $"khu hàng {khuDich.TenKhuVuc}";
-            await using var tx = await _context.Database.BeginTransactionAsync();
             try
             {
-                // Cộng vào vị trí đích (tạo dòng nếu chưa có) rồi trừ ở vị trí nguồn.
-                if (laKeDich)
-                {
-                    var dichKe = await _context.TonKhoKeHangs.FindAsync(maSku, maKeDich!.Value);
-                    if (dichKe == null)
-                        _context.TonKhoKeHangs.Add(new TonKhoKeHang { MaSku = maSku, MaKeHang = maKeDich.Value, SoLuong = soLuong });
-                    else
-                        dichKe.SoLuong += soLuong;
-                }
-                else
-                {
-                    var dichKhu = await _context.TonKhoKhus.FindAsync(maSku, maKhuDich!.Value);
-                    if (dichKhu == null)
-                        _context.TonKhoKhus.Add(new TonKhoKhu { MaSku = maSku, MaKhuVuc = maKhuDich.Value, SoLuong = soLuong });
-                    else
-                        dichKhu.SoLuong += soLuong;
-                }
-
-                if (laKhuNguon)
-                {
-                    if (nguonKhu!.SoLuong == soLuong) _context.TonKhoKhus.Remove(nguonKhu);
-                    else nguonKhu.SoLuong -= soLuong;
-                }
-                else
-                {
-                    if (nguonKe!.SoLuong == soLuong) _context.TonKhoKeHangs.Remove(nguonKe);
-                    else nguonKe.SoLuong -= soLuong;
-                }
-
-                _context.NhatKyTonKhos.Add(new NhatKyTonKho
-                {
-                    MaSku = maSku,
-                    LoaiBienDong = "CHUYEN_KE",
-                    SoLuongThayDoi = soLuong,
-                    MaNguoiThucHien = maNguoi,
-                    MaKeHang = laKeDich ? maKeDich : null,
-                    ThoiGian = DateTime.Now
-                });
-
-                await _context.SaveChangesAsync();
+                await using var tx = await _context.Database.BeginTransactionAsync();
+                var conn = _context.Database.GetDbConnection();
+                if (conn.State != ConnectionState.Open) await conn.OpenAsync();
+                var p = new DynamicParameters();
+                p.Add("@ma_sku", maSku);
+                p.Add("@loai_nguon", laKeNguon ? "KE" : "KHU");
+                p.Add("@ma_khu_nguon", laKhuNguon ? maKhuNguon : null);
+                p.Add("@ma_ke_nguon", laKeNguon ? maKeNguon : null);
+                p.Add("@ma_khu_dich", maKhuDich);
+                p.Add("@ma_ke_dich", laKeDich ? maKeDich : null);
+                p.Add("@so_luong", soLuong);
+                p.Add("@ma_nguoi_thuc_hien", maNguoi);
+                await conn.ExecuteAsync("sp_ChuyenHangKho", p,
+                    transaction: tx.GetDbTransaction(), commandType: CommandType.StoredProcedure);
                 await tx.CommitAsync();
                 TempData["ThongBao"] = $"Đã chuyển {soLuong} sản phẩm sang {moTaDich} mới.";
             }
+            catch (SqlException ex)
+            {
+                TempData["Loi"] = ex.Message;
+            }
             catch (DbUpdateException)
             {
-                await tx.RollbackAsync();
                 TempData["Loi"] = "Không thể chuyển hàng lúc này. Vui lòng thử lại.";
             }
             return RedirectToAction(nameof(Index));
         }
 
         // Xóa kệ: chỉ xóa được kệ trống (còn hàng thì từ chối để khỏi mất vị trí tồn).
-        // Bảng phan_bo_xuat_kho_theo_ke chặn xóa (FK NO_ACTION) nên phải dọn các dòng
-        // phân bổ xuất kho của kệ trong cùng transaction, nếu không thao tác luôn báo lỗi.
+        // Kệ còn dòng phân bổ xuất kho của đơn đang xử lý thì chặn — chỉ trigger
+        // đơn hàng mới được xóa 2 bảng phân bổ đó.
         [HttpPost, Authorize(Policy = "SuaKhuHang"), ValidateAntiForgeryToken]
         public async Task<IActionResult> XoaKe(int maKeHang)
         {
@@ -409,32 +407,28 @@ namespace QuanLyKhoWeb.Controllers
                 TempData["Loi"] = $"Không thể xóa {ke.TenKeHang} vì kệ còn hàng. Hãy chuyển hết hàng đi trước.";
                 return RedirectToAction(nameof(Index));
             }
+            if (await _context.PhanBoXuatKhoTheoKes.AnyAsync(p => p.MaKeHang == maKeHang))
+            {
+                TempData["Loi"] = $"Không thể xóa {ke.TenKeHang} vì đang có đơn xuất kho tham chiếu. Hãy xử lý/hủy đơn trước.";
+                return RedirectToAction(nameof(Index));
+            }
 
-            await using var tx = await _context.Database.BeginTransactionAsync();
             try
             {
-                var phanBo = await _context.PhanBoXuatKhoTheoKes
-                    .Where(p => p.MaKeHang == maKeHang)
-                    .ToListAsync();
-                if (phanBo.Count > 0) _context.PhanBoXuatKhoTheoKes.RemoveRange(phanBo);
-
                 _context.KeHangs.Remove(ke);
                 await _context.SaveChangesAsync();
-                await tx.CommitAsync();
-
                 TempData["ThongBao"] = $"Đã xóa {ke.TenKeHang}.";
             }
             catch (DbUpdateException)
             {
-                await tx.RollbackAsync();
                 TempData["Loi"] = $"Không thể xóa {ke.TenKeHang} vì kệ đang được dữ liệu khác tham chiếu.";
             }
             return RedirectToAction(nameof(Index));
         }
 
         // Xóa khu: cho phép khi khu không còn hàng xếp trực tiếp và mọi kệ con đều trống.
-        // Kệ trống trong khu sẽ được xóa kèm; các dòng phân bổ xuất kho của chúng cũng phải
-        // dọn trước vì FK phan_bo_xuat_kho_theo_ke dùng NO_ACTION.
+        // Kệ trống trong khu sẽ được xóa kèm; khu/kệ còn phân bổ xuất kho của đơn
+        // đang xử lý thì chặn (chỉ trigger đơn hàng được xóa các dòng đó).
         [HttpPost, Authorize(Policy = "SuaKhuHang"), ValidateAntiForgeryToken]
         public async Task<IActionResult> XoaKhu(int maKhuVuc)
         {
@@ -457,19 +451,31 @@ namespace QuanLyKhoWeb.Controllers
                 return RedirectToAction(nameof(Index));
             }
 
+            // Chỉ trigger đơn hàng được xóa dòng phân bổ (kệ và khu); còn phân bổ
+            // của đơn đang xử lý thì chặn để không mất vị trí xuất kho.
+            var maKesKhu = khu.KeHangs.Select(k => k.MaKeHang).ToList();
+            if (maKesKhu.Count > 0
+                && await _context.PhanBoXuatKhoTheoKes.AnyAsync(p => maKesKhu.Contains(p.MaKeHang)))
+            {
+                TempData["Loi"] = $"Không thể xóa {khu.TenKhuVuc} vì có kệ đang được đơn xuất kho tham chiếu. Hãy xử lý/hủy đơn trước.";
+                return RedirectToAction(nameof(Index));
+            }
+            using (var connKt = _factory.CreateConnection())
+            {
+                var soPhanBoKhu = await connKt.ExecuteScalarAsync<int>(
+                    "SELECT COUNT(1) FROM phan_bo_xuat_kho_theo_khu WHERE ma_khu_vuc = @ma",
+                    new { ma = maKhuVuc });
+                if (soPhanBoKhu > 0)
+                {
+                    TempData["Loi"] = $"Không thể xóa {khu.TenKhuVuc} vì đang có đơn xuất kho tham chiếu. Hãy xử lý/hủy đơn trước.";
+                    return RedirectToAction(nameof(Index));
+                }
+            }
+
             var soKeXoa = khu.KeHangs.Count;
             await using var tx = await _context.Database.BeginTransactionAsync();
             try
             {
-                var maKes = khu.KeHangs.Select(k => k.MaKeHang).ToList();
-                if (maKes.Count > 0)
-                {
-                    var phanBo = await _context.PhanBoXuatKhoTheoKes
-                        .Where(p => maKes.Contains(p.MaKeHang))
-                        .ToListAsync();
-                    if (phanBo.Count > 0) _context.PhanBoXuatKhoTheoKes.RemoveRange(phanBo);
-                }
-
                 _context.KhuVucKhos.Remove(khu);
                 await _context.SaveChangesAsync();
                 await tx.CommitAsync();
