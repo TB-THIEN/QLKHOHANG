@@ -364,6 +364,9 @@ namespace QuanLyKhoWeb.Controllers
                     .ThenInclude(c => c.MaSkuNavigation)
                         .ThenInclude(s => s!.MaMauSanPhamNavigation)
                 .Include(d => d.MaNhanVienNavigation)
+                .Include(d => d.DonHangKhuyenMais)
+                    .ThenInclude(k => k.MaKhuyenMaiNavigation)
+                .Include(d => d.MaKhuyenMaiNavigation)
                 .Where(d => d.NgayDatHang >= tu && d.NgayDatHang < den
                      && (!chiDonHoanTat || d.TrangThai == "COMPLETED")
                      && (!chiDonDaTra || d.TrangThai == "DA_TRA"))
@@ -377,6 +380,41 @@ namespace QuanLyKhoWeb.Controllers
                     .Select(c => c.MaSkuNavigation?.MaMauSanPhamNavigation?.TenSanPham ?? c.MaSkuNavigation?.MaCodeSku ?? "—")
                     .Distinct()
                     .ToList();
+
+                // Đơn mới áp nhiều chương trình qua bảng don_hang_khuyen_mai;
+                // đơn cũ chỉ có 1 mã ở cột ma_khuyen_mai.
+                var tenKms = d.DonHangKhuyenMais
+                    .Select(k => k.MaKhuyenMaiNavigation?.TenKhuyenMai)
+                    .Where(t => !string.IsNullOrWhiteSpace(t))
+                    .Select(t => t!)
+                    .ToList();
+                if (tenKms.Count == 0 && d.MaKhuyenMaiNavigation != null)
+                    tenKms.Add(d.MaKhuyenMaiNavigation.TenKhuyenMai);
+
+                var dongHangs = d.ChiTietDonHangs
+                    .OrderBy(c => c.MaChiTietDon)
+                    .Select(c =>
+                    {
+                        var sp = c.MaSkuNavigation;
+                        var mau = sp?.MaMauSanPhamNavigation;
+                        var quyCach = string.Join(" · ", new[] { mau?.MauSac, mau?.ChatLieu, mau?.LoaiSanPham }
+                            .Where(x => !string.IsNullOrWhiteSpace(x)));
+                        return new DonHangDongVm
+                        {
+                            MaCodeSku = sp?.MaCodeSku ?? "—",
+                            TenSanPham = mau?.TenSanPham ?? sp?.MaCodeSku ?? "—",
+                            QuyCach = quyCach,
+                            SoLuong = c.SoLuong,
+                            DonGia = c.DonGia,
+                            GiaVon = sp?.GiaVon ?? 0,
+                            ThanhTienDong = c.ThanhTienDong,
+                            LaHangTang = c.DonGia == 0
+                        };
+                    })
+                    .ToList();
+
+                var giaVon = dongHangs.Sum(x => x.GiaVon * x.SoLuong);
+
                 list.Add(new DonHangChiTietVm
                 {
                     MaDonHang = d.MaDonHang,
@@ -384,6 +422,7 @@ namespace QuanLyKhoWeb.Controllers
                     NgayDat = d.NgayDatHang ?? DateTime.MinValue,
                     KhachHang = d.TenKhachHangGiao ?? "—",
                     DienThoai = d.SdtKhachHangGiao ?? "—",
+                    DiaChi = string.IsNullOrWhiteSpace(d.DiaChiGiaoHang) ? "—" : d.DiaChiGiaoHang.Trim(),
                     NhanVien = d.MaNhanVienNavigation?.HoTen ?? "—",
                     HinhThuc = d.HinhThucNhanHang == "GIAO_HANG" ? "Giao hàng" : "Tại shop",
                     SoDong = d.ChiTietDonHangs.Count,
@@ -391,10 +430,16 @@ namespace QuanLyKhoWeb.Controllers
                     TongHang = d.TongTienHang,
                     GiamGia = d.TienGiamGia,
                     PhiVanChuyen = d.PhiVanChuyen,
+                    TienThueVat = d.TienThueVat,
                     ThanhTien = d.ThanhTien,
                     TrangThai = TrangThaiDon(d.TrangThai),
                     ThanhToan = d.TrangThaiThanhToan == "PAID" ? "Đã thanh toán" : "Chưa thanh toán",
-                    SanPham = string.Join(", ", sanPhams)
+                    SanPham = string.Join(", ", sanPhams),
+                    KhuyenMai = tenKms.Count > 0 ? string.Join(", ", tenKms) : "—",
+                    GiaVon = giaVon,
+                    LoiNhuan = d.ThanhTien - d.TienThueVat - d.PhiVanChuyen - giaVon,
+                    GhiChu = string.IsNullOrWhiteSpace(d.GhiChu) ? "" : d.GhiChu.Trim(),
+                    DongHangs = dongHangs
                 });
             }
             return list;

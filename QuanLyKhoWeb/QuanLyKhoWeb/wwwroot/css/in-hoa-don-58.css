@@ -53,6 +53,12 @@
   letter-spacing: .2px;
   line-height: 1.25;
 }
+/* Nhãn "Công ty" nhỏ phía trên tên đơn vị bán hàng */
+.hd-head__cong-ty {
+  font-size: 7.5px;
+  letter-spacing: .6px;
+  text-transform: uppercase;
+}
 .hd-head__line { font-size: 8px; word-break: break-word; }
 
 /* --- Tiêu đề chứng từ --- */
@@ -99,6 +105,12 @@
   justify-content: space-between;
   gap: 2mm;
   font-size: 9px;
+}
+.hd-ma-km {
+  font-size: 7.5px;
+  line-height: 1.3;
+  margin-top: .4mm;
+  word-break: break-word;
 }
 .hd-tong--grand {
   margin-top: .8mm;

@@ -273,7 +273,7 @@
                         <input type="hidden" name="maSku" value="@t.MaSku" />
                         <div class="modal-body">
                             <p class="mb-0">Xóa <b>@t.MaSkuNavigation?.MaMauSanPhamNavigation?.TenSanPham</b> (@t.MaSkuNavigation?.MaCodeSku, đang có @t.SoLuong trên kệ) ra khỏi <b>@ke.TenKeHang</b>?</p>
-                            <p class="text-warning mt-1 mb-0"><i class="bi bi-exclamation-triangle me-1"></i>Chỉ gỡ vị trí xếp trên kệ, sản phẩm và tổng tồn kho được giữ nguyên.</p>
+                            <div class="callout mt-2 mb-0"><i class="bi bi-info-circle"></i><span>Chỉ gỡ vị trí xếp trên kệ, sản phẩm và tổng tồn kho được giữ nguyên.</span></div>
                         </div>
                         <div class="modal-footer">
                             <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Hủy</button>
@@ -326,10 +326,10 @@
                     <input type="hidden" name="maSku" value="@t.MaSku" />
                     <div class="modal-body">
                         <p class="mb-0">Xóa <b>@t.MaSkuNavigation?.MaMauSanPhamNavigation?.TenSanPham</b> (@t.MaSkuNavigation?.MaCodeSku, đang có @t.SoLuong trong khu) ra khỏi <b>@khu.TenKhuVuc</b>?</p>
-                        <p class="text-warning mt-1 mb-0"><i class="bi bi-exclamation-triangle me-1"></i>Chỉ gỡ vị trí xếp trong khu, sản phẩm và tổng tồn kho được giữ nguyên.</p>
+                        <div class="callout mt-2 mb-0"><i class="bi bi-info-circle"></i><span>Chỉ gỡ vị trí xếp trong khu, sản phẩm và tổng tồn kho được giữ nguyên.</span></div>
                     </div>
                     <div class="modal-footer">
-                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Hủy</button>
+                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Hủy</button>
                         <button type="submit" class="btn btn-danger">Xác nhận xóa</button>
                     </div>
                 </form>

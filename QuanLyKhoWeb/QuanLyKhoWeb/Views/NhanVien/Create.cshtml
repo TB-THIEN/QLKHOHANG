@@ -34,7 +34,7 @@
                             <div>
                                 <label asp-for="TenDangNhap" class="form-label required"></label>
                                 <input asp-for="TenDangNhap" class="form-control" id="txtTenDn" placeholder="VD: nguyenvana" />
-                                <div id="canhBaoTrung" class="text-danger small mt-1" style="display:none">Tên đăng nhập đã tồn tại.</div>
+                                <div id="canhBaoTrung" class="canh-bao" style="display:none"><i class="bi bi-exclamation-triangle"></i><span>Tên đăng nhập đã tồn tại.</span></div>
                                 <span asp-validation-for="TenDangNhap" class="text-danger"></span>
                             </div>
                             <div>
@@ -158,12 +158,12 @@
             if (!v) return;
             const res = await fetch('/NhanVien/KiemTraTrungTen?tenDangNhap=' + encodeURIComponent(v));
             const data = await res.json();
-            document.getElementById('canhBaoTrung').style.display = data.trung ? 'block' : 'none';
+            document.getElementById('canhBaoTrung').style.display = data.trung ? 'flex' : 'none';
         });
         (function () {
             var txt = document.getElementById('txtVaiTro');
             if (!txt || typeof window.setupVaiTroAutocomplete !== 'function') return;
-            window.setupVaiTroAutocomplete('txtVaiTro', 'goiYVaiTro', ['Quản lý']);
+            window.setupVaiTroAutocomplete('txtVaiTro', 'goiYVaiTro');
             document.getElementById('frmNv').addEventListener('submit', function () {
                 txt.value = txt.value.trim();
             });

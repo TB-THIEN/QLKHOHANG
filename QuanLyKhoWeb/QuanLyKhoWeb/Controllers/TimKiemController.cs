@@ -206,7 +206,7 @@ namespace QuanLyKhoWeb.Controllers
                         .Take(SoGoiY)
                         .Select(v => new
                         {
-                            v.MaVanDon, v.MaCodeVanDon, v.TrangThai,
+                            v.MaVanDon, v.MaCodeVanDon, v.TrangThai, v.MaDonHang,
                             MaDon = v.MaDonHangNavigation.MaCodeDonHang,
                             Khach = v.MaDonHangNavigation.TenKhachHangGiao,
                             Nv = v.MaNhanVienGiaoHangNavigation != null ? v.MaNhanVienGiaoHangNavigation.HoTen : null
@@ -215,7 +215,7 @@ namespace QuanLyKhoWeb.Controllers
                     foreach (var v in rows)
                         Them("Vận đơn", "bi-truck", $"Vận đơn {v.MaCodeVanDon}",
                             Gop($"Đơn {v.MaDon}", v.Khach, v.Nv, TenTrangThaiVanDon(v.TrangThai)),
-                            Url.Action("GanNhanVien", "VanChuyen", new { id = v.MaVanDon }));
+                            Url.Action("Details", "DonHang", new { id = v.MaDonHang }));
                     break;
                 }
                 case "khuhang":
@@ -286,6 +286,7 @@ namespace QuanLyKhoWeb.Controllers
         {
             "CHUA_HOAN_THANH" => "Chưa hoàn thành",
             "CHUA_GIAO" => "Chưa giao",
+            "DANG_GIAO" => "Đang giao",
             "DA_GIAO" => "Đã giao",
             _ => trangThai ?? ""
         };

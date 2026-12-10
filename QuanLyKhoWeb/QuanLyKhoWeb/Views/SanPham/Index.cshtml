@@ -113,7 +113,7 @@
     <div class="table-responsive">
         <table class="table table-app mb-0">
             <thead>
-                <tr><th>Mã SKU</th><th>Ảnh</th><th>Sản phẩm</th><th>Lô</th><th class="num">Giá tiền</th><th class="num">Tồn</th><th></th></tr>
+                <tr><th>Mã SKU</th><th>Ảnh</th><th>Sản phẩm</th><th>Lô</th><th class="num">Giá tiền</th><th class="num">Giá vốn</th><th class="num">Tồn</th><th></th></tr>
             </thead>
             <tbody>
             @foreach (var s in Model)
@@ -135,6 +135,7 @@
                         else { <span class="text-muted">—</span> }
                     </td>
                     <td class="num fw-semibold">@s.GiaTien.ToString("N0") đ</td>
+                    <td class="num text-muted">@s.GiaVon.ToString("N0") đ</td>
                     <td class="num">
                         <span class="badge @(s.SoLuong == 0 ? "bg-danger" : s.SoLuong <= 5 ? "bg-warning" : "bg-success") badge-dot">@s.SoLuong</span>
                     </td>
@@ -147,7 +148,7 @@
             }
             @if (!Model.Any())
             {
-                <tr><td colspan="7">
+                <tr><td colspan="8">
                     <div class="empty-state">
                         <i class="bi bi-box-seam"></i>
                         <div>Không có sản phẩm nào khớp bộ lọc</div>

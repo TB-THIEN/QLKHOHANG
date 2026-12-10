@@ -112,7 +112,8 @@ a:hover { color: var(--kho-primary-2); }
 .text-primary { color: var(--kho-primary) !important; }
 .text-success { color: var(--kho-success) !important; }
 .text-danger { color: var(--kho-danger) !important; }
-.text-warning { color: var(--kho-warning) !important; }
+.text-warning { color: var(--kho-danger) !important; }
+.text-warning-emphasis { color: #8E2B20 !important; }
 .text-muted { color: var(--kho-ink-3) !important; }
 .bg-primary { background-color: var(--kho-primary) !important; }
 .border { border-color: var(--kho-line) !important; }
@@ -521,8 +522,11 @@ small { font-size: var(--fs-sm); }
 .btn-danger:hover { background: #A93226; border-color: #A93226; color: #fff; }
 .btn-success { background: var(--kho-success); border: 1px solid var(--kho-success); color: #fff; }
 .btn-success:hover { background: #12694A; border-color: #12694A; color: #fff; }
-.btn-warning { background: var(--kho-warning); border: 1px solid var(--kho-warning); color: #fff; }
-.btn-warning:hover { background: #7C540A; border-color: #7C540A; color: #fff; }
+/* Nút "cảnh báo" (VD: Trả hàng) dùng cùng màu đỏ của nhóm 3. */
+.btn-warning { background: var(--kho-danger); border: 1px solid var(--kho-danger); color: #fff; }
+.btn-warning:hover, .btn-warning:focus-visible { background: #A93226; border-color: #A93226; color: #fff; }
+.btn-outline-warning { background: var(--kho-surface); border: 1px solid #E9BDB6; color: var(--kho-danger); }
+.btn-outline-warning:hover, .btn-outline-warning:focus-visible { background: var(--kho-danger-soft); border-color: var(--kho-danger); color: var(--kho-danger); }
 .btn-light { background: var(--kho-surface); border: 1px solid var(--kho-line-2); color: var(--kho-ink); }
 .btn-sm { padding: 5px 9px; font-size: 12px; border-radius: 6px; }
 .btn-sm i { font-size: 13px; }
@@ -677,7 +681,7 @@ input[type="file"].form-control::file-selector-button {
 .icon-field > .pw-toggle:hover { color: var(--kho-primary); background: var(--kho-primary-soft); }
 .icon-field > .pw-toggle[hidden] { display: none !important; }
 input[type="password"]::-ms-reveal, input[type="password"]::-ms-clear { display: none; }
-.caps-warn { display: none; margin-top: 4px; font-size: 11.5px; color: var(--kho-warning); }
+.caps-warn { display: none; margin-top: 4px; font-size: 11.5px; color: var(--kho-danger); }
 
 /* Bố cục phiếu: nội dung + cột tóm tắt */
 .form-layout { display: grid; grid-template-columns: minmax(0, 1fr) 318px; gap: 20px; align-items: start; }
@@ -839,10 +843,11 @@ input[type="password"]::-ms-reveal, input[type="password"]::-ms-clear { display:
   background: var(--kho-surface); color: var(--kho-ink);
   padding: 11px 14px; font-size: var(--fs-base);
 }
-.alert-success { background: var(--kho-success-soft); border-color: #BEE4D2; border-left-color: var(--kho-success); color: #0F5A3C; }
+/* Nhóm 2 — cửa sổ thông báo: thành công dùng xanh dương, lỗi dùng đỏ. */
+.alert-success { background: var(--kho-primary-soft); border-color: #C7DFF5; border-left-color: var(--kho-primary); color: #14538F; }
 .alert-danger { background: var(--kho-danger-soft); border-color: #EFC3BC; border-left-color: var(--kho-danger); color: #8E2B20; }
-.alert-warning { background: var(--kho-warning-soft); border-color: #EFDCB0; border-left-color: var(--kho-warning); color: #7A530A; }
-.alert-info { background: var(--kho-info-soft); border-color: #C3DDF6; border-left-color: var(--kho-info); color: #14538F; }
+.alert-warning { background: var(--kho-danger-soft); border-color: #EFC3BC; border-left-color: var(--kho-danger); color: #8E2B20; }
+.alert-info { background: var(--kho-primary-soft); border-color: #C7DFF5; border-left-color: var(--kho-primary); color: #14538F; }
 .alert .btn-close { opacity: .5; }
 .alert .btn-close:hover { opacity: .8; }
 
@@ -853,10 +858,23 @@ input[type="password"]::-ms-reveal, input[type="password"]::-ms-clear { display:
   font-size: var(--fs-sm); color: var(--kho-ink-2);
 }
 .callout i { color: var(--kho-primary); font-size: 15px; margin-top: 1px; flex-shrink: 0; }
-.callout--warning { background: var(--kho-warning-soft); border-color: #EFDCB0; color: #7A530A; }
-.callout--warning i { color: var(--kho-warning); }
+/* Nhóm 3 — dòng cảnh báo nghiệp vụ: một màu đỏ. */
+.callout--warning { background: var(--kho-danger-soft); border-color: #EFC3BC; color: #8E2B20; }
+.callout--warning i { color: var(--kho-danger); }
 .callout--danger { background: var(--kho-danger-soft); border-color: #EFC3BC; color: #8E2B20; }
 .callout--danger i { color: var(--kho-danger); }
+
+/* Nhóm 3 — dòng cảnh báo nghiệp vụ ngắn, ngay dưới ô nhập: một màu đỏ. */
+.canh-bao {
+  display: flex; gap: 6px; align-items: flex-start;
+  margin-top: 6px; font-size: var(--fs-sm); line-height: 1.5;
+  color: #8E2B20;
+}
+.canh-bao > i { flex-shrink: 0; margin-top: 2px; font-size: 13px; color: var(--kho-danger); }
+.canh-bao b { color: #8E2B20; }
+
+.alert-link { color: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+.alert-link:hover { color: inherit; text-decoration-thickness: 2px; }
 
 /* ==========================================================================
    Trạng thái rỗng
@@ -1165,42 +1183,52 @@ body.dang-xem-anh { overflow: hidden; }
 .login-card .login-sub { font-size: 12.5px; color: var(--kho-ink-3); }
 
 /* ==========================================================================
-   Hộp thoại
+   Hộp thoại — nhóm 2: mọi cửa sổ thông báo dùng chung một form, một màu xanh.
+   Nút hành động nguy hiểm (xóa) vẫn đỏ để dễ nhận biết.
    ========================================================================== */
 .modal-content {
-  border: 1px solid var(--kho-line-2);
+  border: 1px solid #C7DFF5;
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-3);
   overflow: hidden;
 }
-.modal-header { padding: 16px 20px; border-bottom: 1px solid var(--kho-line); background: var(--kho-surface-2); }
+.modal-content::before {
+  content: ""; display: block; height: 4px; background: var(--kho-primary);
+}
+.modal-header { padding: 16px 20px; border-bottom: 1px solid #C7DFF5; background: var(--kho-primary-soft); }
 .modal-title {
   font-family: var(--font-display); font-size: 16px; font-weight: 600;
-  color: var(--kho-ink);
+  color: #14538F;
   display: flex; align-items: center; gap: 9px;
 }
 .modal-title i {
   display: inline-flex; align-items: center; justify-content: center;
   width: 28px; height: 28px; border-radius: 50%;
-  background: var(--kho-primary-soft); color: var(--kho-primary); font-size: 14px;
+  background: #CFE4F8; color: var(--kho-primary); font-size: 14px;
 }
 .modal-body { padding: 18px 20px; font-size: var(--fs-base); color: var(--kho-ink-2); }
 .modal-body b { color: var(--kho-ink); }
-.modal-footer { padding: 13px 20px; border-top: 1px solid var(--kho-line); background: var(--kho-surface-2); gap: 8px; }
+.modal-footer { padding: 13px 20px; border-top: 1px solid #C7DFF5; background: #F7FBFF; gap: 8px; }
 .modal-backdrop.show { opacity: .46; }
 .btn-close { opacity: .45; }
 .btn-close:hover { opacity: .75; }
 
-/* Hộp thoại xóa — ngôn ngữ cảnh báo rõ ràng */
-.modal-content.modal-danger { border-color: #E7BDB6; }
-.modal-content.modal-danger::before {
-  content: ""; display: block; height: 4px; background: var(--kho-danger);
+/* Hộp xác nhận xóa / hủy vẫn cùng màu xanh của nhóm 2. */
+.modal-content.modal-danger { border-color: #C7DFF5; }
+.modal-content.modal-danger .confirm-record > i { color: var(--kho-primary); }
+
+/* Trong cửa sổ thông báo (nhóm 2) mọi dòng nhắc đều dùng màu xanh của nhóm;
+   chỉ nút hành động nguy hiểm giữ màu đỏ. */
+.modal-content .callout,
+.modal-content .callout--warning,
+.modal-content .callout--danger {
+  background: var(--kho-primary-soft);
+  border-color: #C7DFF5;
+  color: #14538F;
 }
-.modal-content.modal-danger .modal-header { background: var(--kho-danger-soft); border-bottom-color: #EFC3BC; }
-.modal-content.modal-danger .modal-title { color: #8E2B20; }
-.modal-content.modal-danger .modal-title i { background: #F8D9D4; color: var(--kho-danger); }
-.modal-content.modal-danger .modal-footer { background: #FEF7F5; }
-.modal-content.modal-danger .modal-body .callout { background: #fff; }
+.modal-content .callout i,
+.modal-content .callout--warning i,
+.modal-content .callout--danger i { color: var(--kho-primary); }
 
 /* Khối nhận diện bản ghi trong hộp thoại xóa */
 .confirm-record {
@@ -1434,4 +1462,65 @@ body.dang-xem-anh { overflow: hidden; }
   body { background: #fff !important; }
   .app-card, .form-block, .form-sheet { box-shadow: none !important; border-color: #ddd !important; }
   .page-header { border-bottom-color: #ddd; }
+}
+
+/* ===== Chọn chương trình khuyến mãi (trang Tạo đơn): listdown + chip ===== */
+.km-da-chon { display: flex; flex-wrap: wrap; gap: 6px; }
+.km-da-chon:empty { display: none; }
+.km-chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 5px 8px;
+  background: #EBF3FB;
+  border: 1px solid var(--kho-primary);
+  border-radius: 999px;
+  font-size: 12px; color: var(--kho-ink);
+  max-width: 100%;
+}
+.km-chip__ma { color: var(--kho-muted); font-size: 11px; }
+.km-chip__x {
+  border: 0; background: transparent; padding: 0 2px;
+  line-height: 1; font-size: 15px; color: var(--kho-muted);
+  cursor: pointer;
+}
+.km-chip__x:hover { color: #b42318; }
+
+/* ===== Tab dạng viên thuốc con nhộng (trang Đơn hàng và Vận chuyển) ===== */
+.tab-donhang {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  border: 0;
+  margin: 0 0 16px;
+  padding: 0;
+}
+.tab-donhang .nav-item { margin: 0; }
+.tab-donhang .nav-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 18px;
+  border: 1px solid var(--kho-line-2);
+  border-radius: 999px;
+  background: var(--kho-surface);
+  color: var(--kho-ink-2);
+  font-weight: 600;
+  line-height: 1.2;
+  transition: background .15s, color .15s, border-color .15s, box-shadow .15s;
+}
+.tab-donhang .nav-link i { font-size: 15px; }
+.tab-donhang .nav-link:hover {
+  color: var(--kho-primary-2);
+  border-color: var(--kho-primary);
+  background: var(--kho-primary-soft);
+}
+.tab-donhang .nav-link.active {
+  color: #fff;
+  background: var(--kho-primary);
+  border-color: var(--kho-primary);
+  box-shadow: 0 2px 6px rgba(28, 126, 214, .28);
+}
+.tab-donhang .nav-link.active:hover {
+  color: #fff;
+  background: var(--kho-primary-2);
+  border-color: var(--kho-primary-2);
 }

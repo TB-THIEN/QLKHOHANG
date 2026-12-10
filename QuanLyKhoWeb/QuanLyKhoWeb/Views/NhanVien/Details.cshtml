@@ -65,7 +65,7 @@
                            placeholder="Chọn hoặc gõ vai trò…" aria-controls="goiYVaiTroDetail" />
                     <div id="goiYVaiTroDetail" class="role-suggest-box" role="listbox"></div>
                 </div>
-                <div class="form-hint mb-3">Bấm để xem vai trò có sẵn. Gõ tên mới để tự tạo, trừ vai trò Quản lý.</div>
+                <div class="form-hint mb-3">Bấm để xem vai trò có sẵn. Gõ tên mới để tự tạo vai trò.</div>
                 <label class="form-label">Trạng thái làm việc</label>
                 <select name="trangThai" class="form-select mb-3">
                     @if (Model.TrangThaiHoatDong == true)
@@ -145,7 +145,7 @@
 (function () {
     var txt = document.getElementById('txtVaiTroDetail');
     if (!txt || typeof window.setupVaiTroAutocomplete !== 'function') return;
-    window.setupVaiTroAutocomplete('txtVaiTroDetail', 'goiYVaiTroDetail', ['Quản lý']);
+    window.setupVaiTroAutocomplete('txtVaiTroDetail', 'goiYVaiTroDetail');
     var frm = document.getElementById('frmDoiTt');
     if (frm) frm.addEventListener('submit', function (e) {
         txt.value = txt.value.trim();

@@ -28,8 +28,23 @@
             <h6 class="section-title"><i class="bi bi-ticket-detailed"></i>Điều kiện áp dụng</h6>
             <dl class="detail-list">
                 <div class="detail-row"><dt class="dl-label"><i class="bi bi-tag"></i>Chương trình</dt><dd class="mb-0 cell-main">@Model.TenKhuyenMai</dd></div>
-                <div class="detail-row"><dt class="dl-label"><i class="bi bi-percent"></i>Loại giảm</dt><dd class="mb-0">@(Model.LoaiGiamGia == "PERCENT" ? "Giảm theo phần trăm đơn hàng" : "Giảm số tiền cố định")</dd></div>
-                <div class="detail-row"><dt class="dl-label"><i class="bi bi-cash-coin"></i>Giá trị</dt><dd class="mb-0"><strong style="font-size:18px">@(Model.LoaiGiamGia == "PERCENT" ? Model.GiaTriGiam + "%" : Model.GiaTriGiam.ToString("N0") + " đ")</strong></dd></div>
+                <div class="detail-row">
+                    <dt class="dl-label"><i class="bi bi-percent"></i>Loại giảm</dt>
+                    <dd class="mb-0">
+                        @if (Model.LoaiGiamGia == "TANG_HANG") { <span>Mua X tặng Y (tặng hàng)</span> }
+                        else if (Model.LoaiGiamGia == "PERCENT") { <span>Giảm theo phần trăm đơn hàng</span> }
+                        else { <span>Giảm số tiền cố định</span> }
+                    </dd>
+                </div>
+                @if (Model.LoaiGiamGia == "TANG_HANG")
+                {
+                    <div class="detail-row"><dt class="dl-label"><i class="bi bi-gift"></i>Quy tắc tặng</dt><dd class="mb-0"><strong style="font-size:18px">Mua @Model.SoLuongMua tặng @Model.SoLuongTang</strong></dd></div>
+                    <div class="detail-row"><dt class="dl-label"><i class="bi bi-box-seam"></i>Sản phẩm tặng</dt><dd class="mb-0">@(Model.MaSkuTangNavigation?.MaCodeSku ?? "—")@(Model.MaSkuTangNavigation != null ? " · " + Model.MaSkuTangNavigation.MaMauSanPhamNavigation?.TenSanPham : "")</dd></div>
+                }
+                else
+                {
+                    <div class="detail-row"><dt class="dl-label"><i class="bi bi-cash-coin"></i>Giá trị</dt><dd class="mb-0"><strong style="font-size:18px">@(Model.LoaiGiamGia == "PERCENT" ? Model.GiaTriGiam + "%" : Model.GiaTriGiam.ToString("N0") + " đ")</strong></dd></div>
+                }
                 <div class="detail-row"><dt class="dl-label"><i class="bi bi-cart-check"></i>Đơn tối thiểu</dt><dd class="mb-0">@((Model.GiaTriDonToiThieu ?? 0).ToString("N0")) đ</dd></div>
                 <div class="detail-row">
                     <dt class="dl-label"><i class="bi bi-graph-up"></i>Lượt sử dụng</dt>

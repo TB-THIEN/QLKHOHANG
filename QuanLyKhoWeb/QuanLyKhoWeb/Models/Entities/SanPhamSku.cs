@@ -15,6 +15,9 @@ public partial class SanPhamSku
 
     public decimal GiaTien { get; set; }
 
+    // Giá vốn nhập hàng: dùng để tính lợi nhuận trong báo cáo, không hiện cho khách.
+    public decimal GiaVon { get; set; }
+
     public int SoLuong { get; set; }
 
     public string? TrangThaiVongDoi { get; set; }

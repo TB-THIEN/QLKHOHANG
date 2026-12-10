@@ -18,6 +18,29 @@
     var daTra = dh.TrangThai == "DA_TRA";
     var hinhThuc = dh.HinhThucNhanHang == "GIAO_HANG" ? "Giao hàng tận nơi" : "Nhận tại cửa hàng";
     var tenKhach = string.IsNullOrWhiteSpace(dh.TenKhachHangGiao) ? "Khách lẻ" : dh.TenKhachHangGiao;
+
+    // Tên công ty/đơn vị bán hàng in ở đầu hóa đơn. Nếu tên đã bắt đầu bằng "Công ty"
+    // thì không in thêm nhãn để khỏi lặp.
+    var tenCongTy = (ch.TenCuaHang ?? "").Trim();
+    var daCoNhanCongTy = tenCongTy.StartsWith("Công ty", StringComparison.OrdinalIgnoreCase)
+        || tenCongTy.StartsWith("CTY", StringComparison.OrdinalIgnoreCase)
+        || tenCongTy.StartsWith("Cty", StringComparison.OrdinalIgnoreCase);
+
+    // Các chương trình khuyến mãi đã áp (đơn mới có thể nhiều chương trình).
+    var dsKhuyenMai = dh.DonHangKhuyenMais
+        .Select(k => k.MaKhuyenMaiNavigation?.MaCodeKhuyenMai)
+        .Where(m => !string.IsNullOrWhiteSpace(m))
+        .Select(m => m!)
+        .ToList();
+    if (dsKhuyenMai.Count == 0 && dh.MaKhuyenMaiNavigation != null)
+        dsKhuyenMai.Add(dh.MaKhuyenMaiNavigation.MaCodeKhuyenMai);
+
+    // tien_giam_gia là số giảm thực tế: phần thương lượng (giá niêm yết - giá đã chốt)
+    // + tiền khuyến mãi. In tách dòng để khách thấy đúng nguồn và các dòng tiền cộng khớp.
+    var giamKhuyenMai = dh.DonHangKhuyenMais.Sum(k => k.SoTienGiam);
+    if (dh.DonHangKhuyenMais.Count == 0 && dh.MaKhuyenMaiNavigation != null)
+        giamKhuyenMai = dh.TienGiamGia;
+    var chietKhauTay = dh.TienGiamGia - giamKhuyenMai;
 }
 
 @section Styles {
@@ -38,7 +61,12 @@
         {
             <img src="@logo" class="hd-head__logo" alt="Logo @ch.TenCuaHang" />
         }
-        <div class="hd-head__name">@ch.TenCuaHang</div>
+        @* Tên công ty (đơn vị bán hàng) lấy từ cấu hình cửa hàng, in đậm ở đầu hóa đơn. *@
+        @if (!daCoNhanCongTy)
+        {
+            <div class="hd-head__cong-ty">Công ty</div>
+        }
+        <div class="hd-head__name">@tenCongTy</div>
         @if (!string.IsNullOrWhiteSpace(ch.DiaChi))
         {
             <div class="hd-head__line">@ch.DiaChi</div>
@@ -87,7 +115,7 @@
     {
         stt++;
         <div class="hd-item">
-            <div class="hd-item__ten">@stt. @ct.MaSkuNavigation?.MaMauSanPhamNavigation?.TenSanPham</div>
+            <div class="hd-item__ten">@stt. @ct.MaSkuNavigation?.MaMauSanPhamNavigation?.TenSanPham@(ct.DonGia == 0 ? " (tặng)" : "")</div>
             @if (!string.IsNullOrWhiteSpace(ct.MaSkuNavigation?.MaCodeSku))
             {
                 <div class="hd-item__sku">@ct.MaSkuNavigation!.MaCodeSku</div>
@@ -103,14 +131,36 @@
 
     <div class="hd-tong"><span>Tổng số lượng</span><span>@tongSoLuong</span></div>
     <div class="hd-tong"><span>Tổng tiền hàng</span><span>@dh.TongTienHang.ToString("N0") đ</span></div>
-    @if (dh.TienGiamGia > 0)
+    @if (giamKhuyenMai > 0)
     {
         <div class="hd-tong">
-            <span>Giảm giá@(dh.MaKhuyenMaiNavigation != null ? " (" + dh.MaKhuyenMaiNavigation.MaCodeKhuyenMai + ")" : "")</span>
-            <span>-@dh.TienGiamGia.ToString("N0") đ</span>
+            <span>Giảm giá KM</span>
+            <span>-@giamKhuyenMai.ToString("N0") đ</span>
+        </div>
+        @if (dsKhuyenMai.Count > 0)
+        {
+            <div class="hd-ma-km">Mã: @string.Join(", ", dsKhuyenMai)</div>
+        }
+    }
+    @if (chietKhauTay > 0)
+    {
+        <div class="hd-tong">
+            <span>Chiết khấu thương lượng</span>
+            <span>-@chietKhauTay.ToString("N0") đ</span>
+        </div>
+    }
+    else if (chietKhauTay < 0)
+    {
+        <div class="hd-tong">
+            <span>Phụ thu</span>
+            <span>@((-chietKhauTay).ToString("N0")) đ</span>
         </div>
     }
     <div class="hd-tong"><span>Phí vận chuyển</span><span>@dh.PhiVanChuyen.ToString("N0") đ</span></div>
+    @if (dh.ApDungThueVat || dh.TienThueVat > 0)
+    {
+        <div class="hd-tong"><span>Thuế VAT (8%)</span><span>@dh.TienThueVat.ToString("N0") đ</span></div>
+    }
     <div class="hd-tong hd-tong--grand"><span>Tổng cộng</span><span>@dh.ThanhTien.ToString("N0") đ</span></div>
 
     @if (!string.IsNullOrWhiteSpace(dh.GhiChu))

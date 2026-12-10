@@ -31,6 +31,13 @@ QuanLyKhoWeb/QuanLyKhoWeb/wwwroot/images/staff/
 QuanLyKhoWeb/QuanLyKhoWeb/wwwroot/images/products/
 **/wwwroot/uploads/
 
+# Logo khach tu tai len (khong dua vao repo)
+QuanLyKhoWeb/QuanLyKhoWeb/wwwroot/images/logo/*.png
+!QuanLyKhoWeb/QuanLyKhoWeb/wwwroot/images/logo/f90bed8cdac74cad839e0428d293a415.png
+
+# Ghi chu ca nhan / tam
+QuanLyKhoWeb/QuanLyKhoWeb/c2.txt
+
 # ---------- Co so du lieu & log ----------
 *.bak
 *.mdf
@@ -44,6 +51,10 @@ Do_An_Kho.backup.sql
 .agents/
 __pycache__/
 *.pyc
+
+# ---------- Graphify: chi giu ket qua cuoi, bo cache + ban sao luu ngay ----------
+graphify-out/cache/
+graphify-out/[0-9]*/
 
 # ---------- Tai lieu nang (giu ngoai repo) ----------
 *.docx

@@ -8,7 +8,7 @@ xác thực bằng cookie, phân quyền theo vai trò và gửi OTP qua SMTP đ
 ```
 .
 ├── database/
-│   └── Do_An_Kho.sql          # Script tạo schema + dữ liệu mẫu
+│   └── Do_An_Kho.sql          # File DUY NHẤT: tạo schema + dữ liệu mẫu + đủ 7 tính năng
 ├── QuanLyKhoWeb/
 │   ├── QuanLyKhoWeb.slnx
 │   └── QuanLyKhoWeb/          # Mã nguồn chính
@@ -21,6 +21,32 @@ xác thực bằng cookie, phân quyền theo vai trò và gửi OTP qua SMTP đ
 └── README.md
 ```
 
+## Tính năng chính
+
+- **Sản phẩm có giá vốn**: mỗi SKU lưu `gia_tien` (giá bán) và `gia_von`; giá vốn không được
+  lớn hơn giá bán (chặn ở cả stored procedure và form nhập).
+- **Đơn hàng áp nhiều chương trình khuyến mãi** cùng lúc (bảng `don_hang_khuyen_mai`), gồm
+  ba loại: giảm theo %, giảm số tiền cố định và **mua X tặng Y** (hàng tặng ghi giá 0 nhưng
+  vẫn trừ tồn kho). Chương trình được chọn từ listdown, bấm **Thêm** để áp nhiều mã.
+- **Nhập giá sau thương lượng** khi tạo đơn: nhân viên gõ giá bán đã chốt với khách (trước
+  khuyến mãi); mã giảm giá sẽ giảm trên chính giá này. Phần chênh lệch so với giá niêm yết
+  cộng với tiền khuyến mãi được ghi vào `tien_giam_gia`.
+- **Thuế VAT 8% tuỳ chọn khi tạo đơn**: tích ô *Áp dụng thuế VAT 8%* thì thuế tính trên
+  tiền hàng sau giảm giá (không gồm phí ship), luôn làm tròn lên và được in ở chi tiết đơn,
+  hóa đơn 58 mm, phiếu giao hàng và báo cáo; không tích thì đơn không cộng thuế và không in.
+  Lợi nhuận trong báo cáo trừ phần VAT này ra.
+- **Gộp vận chuyển vào chi tiết đơn**: gán nhân viên giao, đổi trạng thái giao và in phiếu
+  giao ngay trang `DonHang/Details`; không còn menu Vận chuyển riêng.
+- **Excel báo cáo đầy đủ**: sheet chi tiết đơn có khách, SĐT, địa chỉ, nhân viên, sản phẩm,
+  số lượng, đơn giá, giá vốn, giảm giá, phí ship, thuế VAT, khách trả, trạng thái, khuyến mãi, lợi nhuận,
+  ghi chú.
+- **Hóa đơn 58 mm có tên công ty** (lấy từ `cau_hinh_cua_hang.ten_cua_hang`).
+- **Tối đa 2 tài khoản Quản lý đang hoạt động**; tài khoản "Nghỉ làm" không tính vào giới hạn.
+- **Giao diện đồng nhất theo ba nhóm màu**: (1) form thêm/sửa dùng xanh dương chủ đạo;
+  (2) mọi cửa sổ thông báo (kể cả hộp xác nhận xóa) dùng chung một khung xanh dương,
+  chỉ nút xóa/thùng rác giữ màu đỏ; (3) các dòng cảnh báo nghiệp vụ ngắn dùng một màu đỏ.
+  Dải thông báo đầu trang: thành công xanh dương, lỗi đỏ.
+
 ## Yêu cầu
 
 - .NET SDK 10.0
@@ -28,13 +54,17 @@ xác thực bằng cookie, phân quyền theo vai trò và gửi OTP qua SMTP đ
 
 ## Cài đặt
 
-1. Tạo cơ sở dữ liệu:
+1. Tạo cơ sở dữ liệu (chỉ cần **một** file, đã gộp mọi patch cũ):
 
    ```powershell
    sqlcmd -S .\SQLEXPRESS -E -i .\database\Do_An_Kho.sql
    ```
 
-   Script sẽ tạo database `DO_AN_QLK`, schema và một tài khoản quản lý mẫu.
+   Script sẽ xoá và tạo lại database `DO_AN_QLK`, gồm schema, dữ liệu mẫu và toàn bộ
+   tính năng mới nhất (giá vốn, nhiều chương trình khuyến mãi, mua X tặng Y, giá sau
+   thương lượng, tối đa 2 quản lý đang hoạt động). Không cần chạy thêm patch nào.
+   Chạy trên database tên khác thì thay **tất cả** chỗ `DO_AN_QLK` trong file
+   (các dòng `DB_ID` / `ALTER` / `DROP` / `CREATE` và mọi `USE DO_AN_QLK;`) bằng tên mới.
 
 2. Cấu hình kết nối (nếu khác mặc định): sửa `ConnectionStrings:DefaultConnection`
    trong `appsettings.json`, hoặc dùng user-secrets:

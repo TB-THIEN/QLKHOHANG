@@ -74,8 +74,9 @@ namespace QuanLyKhoWeb.Services
         public async Task<(bool ThanhCong, string ThongBao, int? MaDonHang)> TaoDonHangAsync(
             int maNhanVien, int? maKhachHang,
             string? tenKhachHang, string? sdtKhachHang, string? diaChiGiaoHang,
-            int? maKhuyenMai, decimal phiVanChuyen, string hinhThucNhanHang,
-            string? ghiChu, List<TaoDonHangItem> chiTiet)
+            List<int> maKhuyenMais, decimal phiVanChuyen, string hinhThucNhanHang,
+            string? ghiChu, List<TaoDonHangItem> chiTiet, decimal? giaThuongLuong,
+            int? maNhanVienGiaoHang = null, bool apDungThueVat = false)
         {
             using var conn = (SqlConnection)_connectionFactory.CreateConnection();
             try
@@ -93,16 +94,21 @@ namespace QuanLyKhoWeb.Services
                 p.Add("@ten_khach_hang", tenKhachHang);
                 p.Add("@sdt_khach_hang", sdtKhachHang);
                 p.Add("@dia_chi_giao_hang", diaChiGiaoHang);
-                p.Add("@ma_khuyen_mai", maKhuyenMai);
+                // Danh sách chương trình khuyến mãi dạng "1,2,3" (mỗi đơn áp được nhiều chương trình).
+                p.Add("@ds_ma_khuyen_mai",
+                    maKhuyenMais is { Count: > 0 } ? string.Join(",", maKhuyenMais.Distinct()) : null);
                 p.Add("@phi_van_chuyen", phiVanChuyen);
                 p.Add("@hinh_thuc_nhan_hang", hinhThucNhanHang);
                 p.Add("@ghi_chu", ghiChu);
+                p.Add("@gia_thuong_luong", giaThuongLuong);
+                p.Add("@ma_nhan_vien_giao_hang", hinhThucNhanHang == "GIAO_HANG" ? maNhanVienGiaoHang : null);
+                p.Add("@ap_dung_thue_vat", apDungThueVat);
                 p.Add("@chi_tiet", tbl.AsTableValuedParameter("ChiTietDonHang_Type"));
 
                 await conn.OpenAsync();
-                // SP tự tính tiền giảm theo mã khuyến mãi + tự lấy đơn giá từ gia_tien,
-                // trả về (ma_don_hang, ma_code_don_hang); đơn GIAO_HANG có sẵn vận đơn
-                // nhưng chỉ hiện ở trang Vận chuyển sau khi đơn được xác nhận.
+                // SP tự tính tiền giảm theo danh sách chương trình (kể cả quà tặng mua X tặng Y),
+                // tự lấy đơn giá từ gia_tien, trả về (ma_don_hang, ma_code_don_hang); đơn GIAO_HANG
+                // có sẵn vận đơn nhưng chỉ hiện ở chi tiết đơn sau khi đơn được xác nhận.
                 // Đơn tạo ra ở trạng thái Chờ xác nhận (CHO_XAC_NHAN + UNPAID).
                 var row = await conn.QueryFirstOrDefaultAsync<(int ma_don_hang, string ma_code_don_hang)>(
                     "sp_TaoDonHang", p, commandType: CommandType.StoredProcedure);
@@ -111,7 +117,7 @@ namespace QuanLyKhoWeb.Services
             catch (SqlException ex)
             {
                 // Bắt các RAISERROR trong SP: SP không hợp lệ, mã KM hết hạn/chưa đạt tối
-                // thiểu/hết lượt, danh sách sản phẩm không hợp lệ...
+                // thiểu/hết lượt, giá sau thương lượng không hợp lệ, danh sách sản phẩm sai...
                 return (false, ex.Message, null);
             }
         }

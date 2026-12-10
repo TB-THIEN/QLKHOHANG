@@ -29,6 +29,12 @@ public partial class DonHang
 
     public decimal PhiVanChuyen { get; set; }
 
+    // Thuế VAT 8%: chỉ áp khi người tạo đơn chọn; số tiền do trigger SQL tính
+    // trên tiền hàng sau giảm giá (không gồm phí vận chuyển) và làm tròn lên.
+    public bool ApDungThueVat { get; set; }
+
+    public decimal TienThueVat { get; set; }
+
     public decimal ThanhTien { get; set; }
 
     public string? GhiChu { get; set; }
@@ -57,6 +63,9 @@ public partial class DonHang
     public virtual KhachHang? MaKhachHangNavigation { get; set; }
 
     public virtual KhuyenMai? MaKhuyenMaiNavigation { get; set; }
+
+    // Danh sách chương trình khuyến mãi đã áp (đơn mới có thể áp nhiều chương trình).
+    public virtual ICollection<DonHangKhuyenMai> DonHangKhuyenMais { get; set; } = new List<DonHangKhuyenMai>();
 
     public virtual NguoiDung? MaNhanVienNavigation { get; set; }
 

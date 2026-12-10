@@ -10,7 +10,7 @@
 <div class="page-header">
     <div>
         <h1 class="app-page-title"><i class="bi bi-ticket-perforated"></i>Khuyến mãi</h1>
-        <p class="page-subtitle">Mã giảm theo phần trăm hoặc số tiền cố định, kèm giới hạn lượt dùng và thời gian hiệu lực.</p>
+        <p class="page-subtitle">Mã giảm theo phần trăm, số tiền cố định hoặc mua X tặng Y, kèm giới hạn lượt dùng và thời gian hiệu lực.</p>
     </div>
     @if (duocTao) { <a asp-action="Create" class="btn btn-primary"><i class="bi bi-plus-lg"></i>Tạo mã khuyến mãi</a> }
 </div>
@@ -43,7 +43,20 @@
                 <tr>
                     <td><span class="sku">@k.MaCodeKhuyenMai</span></td>
                     <td class="cell-main">@k.TenKhuyenMai</td>
-                    <td class="fw-semibold">@(k.LoaiGiamGia == "PERCENT" ? k.GiaTriGiam + "%" : k.GiaTriGiam.ToString("N0") + " đ")</td>
+                    <td class="fw-semibold">
+                        @if (k.LoaiGiamGia == "TANG_HANG")
+                        {
+                            <span>Mua @k.SoLuongMua tặng @k.SoLuongTang</span>
+                        }
+                        else if (k.LoaiGiamGia == "PERCENT")
+                        {
+                            <span>@(k.GiaTriGiam + "%")</span>
+                        }
+                        else
+                        {
+                            <span>@(k.GiaTriGiam.ToString("N0")) đ</span>
+                        }
+                    </td>
                     <td class="num">@((k.GiaTriDonToiThieu ?? 0).ToString("N0")) đ</td>
                     <td>
                         <div class="d-flex justify-content-between cell-sub mb-1"><span>@k.SoLanDaDung lượt</span><span>@(k.SoLanSuDungToiDa?.ToString() ?? "∞")</span></div>

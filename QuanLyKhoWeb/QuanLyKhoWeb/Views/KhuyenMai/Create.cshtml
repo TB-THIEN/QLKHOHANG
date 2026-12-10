@@ -38,7 +38,11 @@
                     <div class="form-grid">
                         <div>
                             <label asp-for="LoaiGiamGia" class="form-label required"></label>
-                            <select asp-for="LoaiGiamGia" id="selLoai" class="form-select"><option value="PERCENT">Phần trăm giảm (%)</option><option value="FIXED_AMOUNT">Số tiền giảm (đ)</option></select>
+                            <select asp-for="LoaiGiamGia" id="selLoai" class="form-select">
+                                <option value="PERCENT">Phần trăm giảm (%)</option>
+                                <option value="FIXED_AMOUNT">Số tiền giảm (đ)</option>
+                                <option value="TANG_HANG">Mua X tặng Y (tặng hàng)</option>
+                            </select>
                         </div>
                         <div>
                             <label asp-for="GiaTriGiam" class="form-label required"></label>
@@ -51,6 +55,35 @@
                             <input asp-for="GiaTriDonToiThieu" id="numDonToiThieu" type="text" inputmode="numeric" class="form-control money" placeholder="0 nếu không có điều kiện" />
                             <span class="form-hint">Đơn dưới mức này sẽ không áp dụng được.</span>
                             <span asp-validation-for="GiaTriDonToiThieu" class="text-danger"></span>
+                        </div>
+                    </div>
+                </div>
+
+                @* Khối chỉ dùng cho loại "Mua X tặng Y" *@
+                <div class="form-block" id="khoiTangHang" hidden>
+                    <h6 class="section-title"><i class="bi bi-gift"></i>Mua X tặng Y</h6>
+                    <div class="form-grid">
+                        <div>
+                            <label asp-for="SoLuongMua" class="form-label required"></label>
+                            <input asp-for="SoLuongMua" id="numMua" type="number" min="1" step="1" class="form-control" placeholder="VD: 2" />
+                            <span asp-validation-for="SoLuongMua" class="text-danger"></span>
+                        </div>
+                        <div>
+                            <label asp-for="SoLuongTang" class="form-label required"></label>
+                            <input asp-for="SoLuongTang" id="numTang" type="number" min="1" step="1" class="form-control" placeholder="VD: 1" />
+                            <span asp-validation-for="SoLuongTang" class="text-danger"></span>
+                        </div>
+                        <div class="span-full">
+                            <label asp-for="MaSkuTang" class="form-label required"></label>
+                            <select asp-for="MaSkuTang" id="selSkuTang" class="form-select">
+                                <option value="">Chọn sản phẩm tặng…</option>
+                                @foreach (var s in (ViewBag.Skus as List<QuanLyKhoWeb.Models.ViewModels.SkuTangChonVm> ?? new()))
+                                {
+                                    <option value="@s.MaSku">@s.Ten (@s.MaCodeSku)</option>
+                                }
+                            </select>
+                            <span class="form-hint">Mỗi khi đơn mua đủ số lượng ở trên, hệ thống tự thêm hàng tặng (giá 0) và trừ tồn kho sản phẩm tặng.</span>
+                            <span asp-validation-for="MaSkuTang" class="text-danger"></span>
                         </div>
                     </div>
                 </div>
@@ -119,9 +152,17 @@
     <script>
         (function () {
             var sel = document.getElementById('selLoai'), num = document.getElementById('numGiaTri'),
-                hint = document.getElementById('hintGiaTri');
+                hint = document.getElementById('hintGiaTri'),
+                khoiTang = document.getElementById('khoiTangHang'),
+                oGiaTri = num ? num.closest('div') : null;
             function soThat() { return parseFloat(num.value.replace(/\./g, '')); }
             function sync() {
+                var laTangHang = sel.value === 'TANG_HANG';
+                // Tặng hàng không nhập giá trị giảm: ẩn ô đó, hiện khối mua X tặng Y.
+                if (khoiTang) khoiTang.hidden = !laTangHang;
+                if (oGiaTri) oGiaTri.hidden = laTangHang;
+                if (laTangHang) { if (num) num.value = ''; capNhat(); return; }
+
                 if (sel.value === 'PERCENT') {
                     num.classList.remove('money');
                     if (num.value && (soThat() < 1 || soThat() > 100 || !Number.isInteger(soThat()))) num.value = '';
@@ -149,7 +190,11 @@
             }
             function capNhat() {
                 sumTen.textContent = tenKm.value.trim() || 'Chưa nhập';
-                if (!num.value.trim()) sumGiam.textContent = 'Chưa nhập';
+                if (sel.value === 'TANG_HANG') {
+                    var mua = document.getElementById('numMua'), tang = document.getElementById('numTang');
+                    sumGiam.textContent = (mua && mua.value && tang && tang.value)
+                        ? ('Mua ' + mua.value + ' tặng ' + tang.value) : 'Chưa nhập';
+                } else if (!num.value.trim()) sumGiam.textContent = 'Chưa nhập';
                 else sumGiam.textContent = sel.value === 'PERCENT' ? (num.value.trim() + '%') : (num.value.trim() + ' đ');
                 sumToiThieu.textContent = donToiThieu.value.trim() ? donToiThieu.value.trim() + ' đ' : '0 đ';
                 sumHieuLuc.textContent = (ngayBd.value || ngayKt.value)
@@ -160,6 +205,10 @@
             [tenKm, num, donToiThieu, ngayBd, ngayKt, luot].forEach(function (el) {
                 el.addEventListener('input', capNhat);
                 el.addEventListener('change', capNhat);
+            });
+            ['numMua', 'numTang', 'selSkuTang'].forEach(function (id) {
+                var el = document.getElementById(id);
+                if (el) { el.addEventListener('input', capNhat); el.addEventListener('change', capNhat); }
             });
             capNhat();
             sync();

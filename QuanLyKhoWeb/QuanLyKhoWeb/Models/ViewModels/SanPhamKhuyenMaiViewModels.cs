@@ -42,6 +42,11 @@ namespace QuanLyKhoWeb.Models.ViewModels
         [Display(Name = "Giá tiền")]
         public decimal? GiaTien { get; set; }
 
+        // Giá vốn nhập hàng (dùng tính lợi nhuận trong báo cáo). Không bắt buộc, mặc định 0.
+        [Range(0, double.MaxValue, ErrorMessage = "Giá vốn phải >= 0")]
+        [Display(Name = "Giá vốn")]
+        public decimal? GiaVon { get; set; }
+
         // Vị trí xếp ban đầu (không bắt buộc). Chọn khu mà không chọn kệ = xếp trực tiếp vào khu.
         [Display(Name = "Khu hàng")]
         public int? MaKhuVuc { get; set; }
@@ -102,6 +107,11 @@ namespace QuanLyKhoWeb.Models.ViewModels
         [Display(Name = "Giá tiền")]
         public decimal GiaTien { get; set; } = 0;
 
+        // Giá vốn nhập hàng (dùng tính lợi nhuận trong báo cáo). Không bắt buộc, mặc định 0.
+        [Range(0, double.MaxValue, ErrorMessage = "Giá vốn phải >= 0")]
+        [Display(Name = "Giá vốn")]
+        public decimal GiaVon { get; set; } = 0;
+
         [Range(0, int.MaxValue, ErrorMessage = "Số lượng phải >= 0")]
         [Display(Name = "Số lượng")]
         public int SoLuong { get; set; } = 0;
@@ -135,12 +145,13 @@ namespace QuanLyKhoWeb.Models.ViewModels
         [Display(Name = "Tên mã")]
         public string TenKhuyenMai { get; set; } = string.Empty;
 
-        // Chỉ giữ phương án giảm giá đơn hàng
+        // PERCENT | FIXED_AMOUNT | TANG_HANG (mua X tặng Y)
         [Display(Name = "Loại giảm giá")]
-        public string LoaiGiamGia { get; set; } = "PERCENT"; // PERCENT | FIXED_AMOUNT
+        public string LoaiGiamGia { get; set; } = "PERCENT";
 
         // Trang Thêm mã: bắt buộc nhập hết (đơn tối thiểu nhập 0 nếu không điều kiện)
-        [Required(ErrorMessage = "Vui lòng nhập giá trị giảm")]
+        // Riêng loại TANG_HANG không dùng giá trị giảm nên không đánh dấu [Required],
+        // controller tự báo lỗi khi thiếu với PERCENT/FIXED_AMOUNT.
         [Range(0, double.MaxValue, ErrorMessage = "Giá trị giảm phải >= 0")]
         [Display(Name = "Giá trị giảm (% hoặc đ)")]
         public decimal? GiaTriGiam { get; set; }
@@ -163,5 +174,24 @@ namespace QuanLyKhoWeb.Models.ViewModels
         [Required(ErrorMessage = "Vui lòng chọn ngày kết thúc (bắt buộc)")]
         [Display(Name = "Ngày kết thúc")]
         public DateTime NgayKetThuc { get; set; } = DateTime.Today.AddMonths(1);
+
+        // Loại TANG_HANG: mua đủ SoLuongMua sản phẩm trong đơn -> tặng SoLuongTang
+        // sản phẩm MaSkuTang (thêm dòng giá 0, vẫn trừ kho).
+        [Display(Name = "Mua đủ (số lượng)")]
+        public int? SoLuongMua { get; set; }
+
+        [Display(Name = "Tặng (số lượng)")]
+        public int? SoLuongTang { get; set; }
+
+        [Display(Name = "Sản phẩm tặng")]
+        public int? MaSkuTang { get; set; }
+    }
+
+    // Một lựa chọn sản phẩm tặng trong combobox "Mua X tặng Y".
+    public class SkuTangChonVm
+    {
+        public int MaSku { get; set; }
+        public string MaCodeSku { get; set; } = string.Empty;
+        public string Ten { get; set; } = string.Empty;
     }
 }

@@ -105,30 +105,21 @@ namespace QuanLyKhoWeb.Services
                 // Chỉ áp dụng khi vai trò CHƯA tồn tại (SP tự tạo vai trò mới với 2 quyền này).
                 p.Add("@co_quyen_huy_don", false);
                 p.Add("@giao_hang", yeuCau.GiaoHang);
+                // Tạo thẳng ở trạng thái đã chọn: SP kiểm tra giới hạn 2 quản lý
+                // theo đúng trạng thái này (tạo "Nghỉ làm" thì không tính vào giới hạn).
+                p.Add("@trang_thai_hoat_dong", yeuCau.TrangThaiHoatDong);
                 await conn.OpenAsync(ct);
                 await conn.ExecuteAsync(new CommandDefinition(
                     "sp_TaoNhanVien", p, commandType: CommandType.StoredProcedure, cancellationToken: ct));
             }
             catch (SqlException ex)
             {
-                // Các RAISERROR trong SP (trùng tên đăng nhập/email, email sai đuôi, quá 1 quản lý...)
+                // Các RAISERROR trong SP (trùng tên đăng nhập/email, email sai đuôi...)
                 return new KetQuaTaoNhanVien
                 {
                     ThanhCong = false,
                     Loi = new[] { new LoiTaoNhanVien(string.Empty, ex.Message) }
                 };
-            }
-
-            // sp_TaoNhanVien luôn tạo tài khoản ở trạng thái "đang làm"; nếu chọn "Nghỉ" ngay lúc
-            // tạo thì cập nhật lại bằng EF (SP không nhận tham số này).
-            if (!yeuCau.TrangThaiHoatDong)
-            {
-                var nvMoi = await _context.NguoiDungs.FirstOrDefaultAsync(n => n.TenDangNhap == tenDangNhap, ct);
-                if (nvMoi != null)
-                {
-                    nvMoi.TrangThaiHoatDong = false;
-                    await _context.SaveChangesAsync(ct);
-                }
             }
 
             var maNguoiDung = await _context.NguoiDungs

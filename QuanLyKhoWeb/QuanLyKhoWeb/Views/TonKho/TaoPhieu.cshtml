@@ -9,25 +9,38 @@
     </div>
     <a asp-action="PhieuNhap" class="btn btn-outline-secondary"><i class="bi bi-arrow-left"></i>Quay lại</a>
 </div>
-<div asp-validation-summary="ModelOnly" class="alert alert-danger" style="display:@(ViewData.ModelState.IsValid ? "none" : "block")"></div>
 
 <form asp-action="TaoPhieu" method="post" id="frmNhap" class="form-layout">
     @Html.AntiForgeryToken()
     <div class="form-main">
-        <div class="form-block">
-            <h6 class="section-title"><i class="bi bi-box-seam"></i>Dòng hàng <span class="text-muted fw-normal" style="font-weight:400">— cần ít nhất một</span></h6>
-            <div class="position-relative mb-3">
-                <input id="txtSku" class="form-control" placeholder="Tìm SKU hoặc tên sản phẩm để thêm…" autocomplete="off" />
-                <div id="kqSku" class="list-group position-absolute w-100" style="z-index:10"></div>
+        <div asp-validation-summary="ModelOnly" class="alert alert-danger" style="display:@(ViewData.ModelState.IsValid ? "none" : "block")"></div>
+        <div class="form-sheet">
+            <div class="form-sheet__slug">
+                <span class="sku">Phiếu nhập</span>
+                <span class="cell-sub">Cộng tồn theo số lượng thực nhận</span>
             </div>
-            <div class="table-responsive">
-                <table class="table table-app" id="tblItems">
-                    <thead><tr><th>Sản phẩm</th><th style="width:110px">SL kế hoạch</th><th style="width:110px">SL thực nhận</th><th style="width:150px">Đơn giá nhập</th><th></th></tr></thead>
-                    <tbody></tbody>
-                </table>
+            <div class="form-sheet__body">
+                <div class="form-block">
+                    <h6 class="section-title"><i class="bi bi-box-seam"></i>Dòng hàng <span class="text-muted fw-normal" style="font-weight:400">— cần ít nhất một</span></h6>
+                    <div class="position-relative mb-3">
+                        <input id="txtSku" class="form-control" placeholder="Tìm SKU hoặc tên sản phẩm để thêm…" autocomplete="off" />
+                        <div id="kqSku" class="list-group position-absolute w-100" style="z-index:10"></div>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table table-app" id="tblItems">
+                            <thead><tr><th>Sản phẩm</th><th style="width:110px">SL kế hoạch</th><th style="width:110px">SL thực nhận</th><th style="width:150px">Đơn giá nhập</th><th></th></tr></thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                    <span class="text-danger">@if (ViewData.ModelState.TryGetValue("SoLuongKeHoaches", out var loiSl) && loiSl.Errors.Count > 0) { @loiSl.Errors[0].ErrorMessage }</span>
+                    <div class="form-hint">Số lượng thực nhận là số được cộng vào kho khi hoàn tất phiếu.</div>
+                </div>
             </div>
-            <span class="text-danger">@if (ViewData.ModelState.TryGetValue("SoLuongKeHoaches", out var loiSl) && loiSl.Errors.Count > 0) { @loiSl.Errors[0].ErrorMessage }</span>
-            <div class="form-hint">Số lượng thực nhận là số được cộng vào kho khi hoàn tất phiếu.</div>
+        </div>
+
+        <div class="form-actions d-lg-none">
+            <button class="btn btn-primary" name="luuNhap" value="false" disabled="@(nccs.Count == 0 ? "disabled" : null)"><i class="bi bi-check2"></i>Tạo &amp; hoàn tất</button>
+            <a asp-action="PhieuNhap" class="btn btn-outline-secondary">Hủy</a>
         </div>
     </div>
 
@@ -44,12 +57,13 @@
                     <label class="form-label required">Nhà cung cấp</label>
                     @if (nccs.Count == 0)
                     {
-                        <div class="alert alert-warning py-2 px-3 mb-2" role="alert" id="canhBaoNcc">
+                        <div class="callout callout--warning mb-2" role="alert" id="canhBaoNcc">
                             <i class="bi bi-exclamation-triangle"></i>
-                            <strong>Chưa có nhà cung cấp nào đang hoạt động.</strong>
-                            <div class="small mt-1">Phiếu nhập bắt buộc phải chọn nhà cung cấp. Vui lòng vào
-                                <a asp-controller="NhaCungCap" asp-action="Create" class="alert-link">Nhà cung cấp</a>
-                                để thêm mới, hoặc bật lại một nhà cung cấp đang tạm ngưng, rồi quay lại tạo phiếu.</div>
+                            <span><b>Chưa có nhà cung cấp nào đang hoạt động.</b>
+                                <span class="d-block mt-1">Phiếu nhập bắt buộc phải chọn nhà cung cấp. Vui lòng vào
+                                    <a asp-controller="NhaCungCap" asp-action="Create" class="alert-link">Nhà cung cấp</a>
+                                    để thêm mới, hoặc bật lại một nhà cung cấp đang tạm ngưng, rồi quay lại tạo phiếu.</span>
+                            </span>
                         </div>
                     }
                     <select name="maNhaCungCap" class="form-select" required id="selNcc" disabled="@(nccs.Count == 0 ? "disabled" : null)">

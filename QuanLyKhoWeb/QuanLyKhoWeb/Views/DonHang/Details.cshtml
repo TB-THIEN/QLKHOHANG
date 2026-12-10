@@ -5,18 +5,46 @@
     var duocTra = QuanLyKhoWeb.Authorization.QuyenNguoiDung.TraHang(User);
     var lyDoKhongTheTra = duocTra ? HienThiDonHang.LyDoKhongTheTra(Model) : null;
     var coTheTra = duocTra && lyDoKhongTheTra == null;
+
+    // Vận chuyển gộp vào đây: điều phối (gán NV giao, sửa người nhận) do Quản lý + NV bán hàng;
+    // xác nhận đã giao do Quản lý + NV bán hàng + NV giao hàng (chỉ đơn của mình).
+    var vd = Model.VanDon;
+    var duocDieuPhoi = QuanLyKhoWeb.Authorization.QuyenNguoiDung.SuaVanChuyen(User);
+    var laGiaoHang = QuanLyKhoWeb.Authorization.QuyenNguoiDung.LaNhanVienGiaoHang(User);
+    var cuaToi = vd != null && vd.MaNhanVienGiaoHang == QuanLyKhoWeb.Authorization.QuyenNguoiDung.MaNguoiDung(User);
+    var daGiao = vd?.TrangThai == "DA_GIAO";
+    var dangGiao = vd?.TrangThai == "DANG_GIAO";
+    // Đơn phải được xác nhận trước thì mới bắt đầu giao được.
+    var donDaXacNhan = Model.TrangThai != "CHO_XAC_NHAN";
+    var nvGiaoList = ViewBag.NvGiaoHang as List<QuanLyKhoWeb.Models.Entities.NguoiDung> ?? new();
+    // Danh sách chương trình khuyến mãi đã áp (đơn mới); đơn cũ rơi về ma_khuyen_mai.
+    var dsKhuyenMai = Model.DonHangKhuyenMais.Select(k => k.MaKhuyenMaiNavigation).Where(k => k != null).ToList();
+    if (dsKhuyenMai.Count == 0 && Model.MaKhuyenMaiNavigation != null) dsKhuyenMai.Add(Model.MaKhuyenMaiNavigation);
+    // tien_giam_gia là số giảm thực tế của đơn: phần thương lượng (giá niêm yết -
+    // giá đã chốt) + tiền các mã khuyến mãi. Tách riêng để khách thấy rõ nguồn giảm
+    // và các dòng tiền luôn cộng khớp.
+    var giamKhuyenMai = Model.DonHangKhuyenMais.Sum(k => k.SoTienGiam);
+    if (Model.DonHangKhuyenMais.Count == 0 && Model.MaKhuyenMaiNavigation != null)
+        giamKhuyenMai = Model.TienGiamGia;
+    var chietKhauTay = Model.TienGiamGia - giamKhuyenMai;
 }
 <div class="page-header">
     <div>
+        @* Quay lại nằm bên trái, phía trên tiêu đề; về đúng tab danh sách tương ứng. *@
+        <a asp-action="Index" asp-route-tab="@(Model.HinhThucNhanHang == "GIAO_HANG" ? "giao" : "shop")"
+           class="btn btn-sm btn-outline-secondary mb-2"><i class="bi bi-arrow-left"></i>Quay lại</a>
         <h1 class="app-page-title"><i class="bi bi-receipt"></i>Đơn @Model.MaCodeDonHang</h1>
         <p class="page-subtitle">@Model.NgayDatHang?.ToString("dd/MM/yyyy HH:mm")</p>
     </div>
     <div class="d-flex gap-2 align-items-center flex-wrap">
-        @if (Model.TrangThai == "CANCELLED") { <span class="badge bg-secondary badge-dot">Đã hủy</span> }
-        else if (Model.TrangThai == "DA_TRA") { <span class="badge bg-danger badge-dot">@HienThiDonHang.DaHoanTien</span> }
-        else if (Model.TrangThai == "COMPLETED") { <span class="badge bg-success badge-dot">Hoàn tất</span> }
-        else if (Model.TrangThai == "CHO_XAC_NHAN") { <span class="badge bg-warning badge-dot">Chờ xác nhận</span> }
-        else { <span class="badge bg-info badge-dot">Đã xác nhận</span> }
+        @{
+            var ttDon = HienThiDonHang.TrangThaiHienThi(Model);
+        }
+        <span class="badge @ttDon.Lop badge-dot">@ttDon.Nhan</span>
+        @if (ttDon.Moc.HasValue)
+        {
+            <span class="cell-sub">@ttDon.Moc.Value.ToString("dd/MM/yyyy HH:mm")</span>
+        }
         @* Chỉ hiện badge thanh toán khi đã thu tiền; đơn hoàn tất coi như đã thanh toán *@
         @if (Model.TrangThai != "COMPLETED" && Model.TrangThaiThanhToan == "PAID")
         {
@@ -29,23 +57,49 @@
         }
         @if (duocTao && Model.TrangThai == "CHO_XAC_NHAN")
         {
-            <form asp-action="XacNhan" method="post" class="d-inline"
-                  onsubmit="return confirm('Xác nhận đơn @Model.MaCodeDonHang?');">
-                @Html.AntiForgeryToken()
-                <input type="hidden" name="id" value="@Model.MaDonHang" />
-                <input type="hidden" name="tu" value="chitiet" />
-                <button type="submit" class="btn btn-success"><i class="bi bi-check2-circle"></i>Xác nhận đơn</button>
-            </form>
+            <button type="button" class="btn btn-success" data-bs-toggle="modal" data-bs-target="#xac-nhan-don">
+                <i class="bi bi-check2-circle"></i>Xác nhận đơn
+            </button>
         }
         @if (coTheTra)
         {
-            <button type="button" class="btn btn-warning" data-bs-toggle="modal" data-bs-target="#tra-don">
+            <button type="button" class="btn btn-danger" data-bs-toggle="modal" data-bs-target="#tra-don">
                 <i class="bi bi-arrow-return-left"></i>Trả hàng
             </button>
         }
-        <a asp-action="Index" class="btn btn-outline-secondary"><i class="bi bi-arrow-left"></i>Quay lại</a>
     </div>
 </div>
+
+@if (duocTao && Model.TrangThai == "CHO_XAC_NHAN")
+{
+    <div class="modal fade" id="xac-nhan-don" tabindex="-1" aria-labelledby="xacNhanDonTen" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title" id="xacNhanDonTen"><i class="bi bi-check2-circle"></i>Xác nhận đơn @Model.MaCodeDonHang</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+            </div>
+            <form asp-action="XacNhan" method="post">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="id" value="@Model.MaDonHang" />
+                <input type="hidden" name="tu" value="chitiet" />
+                <div class="modal-body">
+                    <div class="confirm-record">
+                        <i class="bi bi-receipt"></i>
+                        <div>
+                            <div class="confirm-record__name">@Model.MaCodeDonHang</div>
+                            <div class="confirm-record__meta">@Model.NgayDatHang?.ToString("dd/MM/yyyy HH:mm") · @Model.ThanhTien.ToString("N0") đ</div>
+                        </div>
+                    </div>
+                    <div class="callout"><i class="bi bi-info-circle"></i><span>Đơn chuyển sang <b>Đã xác nhận</b> và có thể giao hàng. Tồn kho đã trừ từ lúc tạo đơn.</span></div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Để sau</button>
+                    <button type="submit" class="btn btn-primary"><i class="bi bi-check2-circle"></i>Xác nhận đơn</button>
+                </div>
+            </form>
+        </div></div>
+    </div>
+}
 
 @* Nút trả hàng chỉ hiện khi đơn đủ điều kiện; không hiển thị dòng giải thích trên trang. *@
 @if (coTheTra)
@@ -78,11 +132,11 @@
                         <textarea class="form-control" id="lydo-tra-don" name="lyDoTra" rows="2"
                                   placeholder="VD: khách đổi ý, hàng lỗi, giao nhầm…"></textarea>
                     </div>
-                    <p class="mb-0 text-warning-emphasis">Đơn chuyển sang <b>Đã trả hàng</b>; toàn bộ số lượng sẽ được cộng lại vào tồn kho và đơn được ghi nhận là <b>đã hoàn tiền</b>. Không thể hoàn tác.</p>
+                    <div class="callout"><i class="bi bi-info-circle"></i><span>Đơn chuyển sang <b>Đã trả hàng</b>; toàn bộ số lượng sẽ được cộng lại vào tồn kho và đơn được ghi nhận là <b>đã hoàn tiền</b>. Không thể hoàn tác.</span></div>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Để sau</button>
-                    <button type="submit" class="btn btn-warning"><i class="bi bi-arrow-return-left"></i>Xác nhận trả hàng</button>
+                    <button type="submit" class="btn btn-danger"><i class="bi bi-arrow-return-left"></i>Xác nhận trả hàng</button>
                 </div>
             </form>
         </div></div>
@@ -135,8 +189,35 @@
             <div class="d-flex justify-content-end mt-3">
                 <dl class="detail-list" style="min-width:280px">
                     <div class="detail-row"><dt class="dl-label">Tổng hàng</dt><dd class="mb-0 text-end">@Model.TongTienHang.ToString("N0") ₫</dd></div>
-                    <div class="detail-row"><dt class="dl-label">Giảm giá</dt><dd class="mb-0 text-end">@(Model.TienGiamGia > 0 ? "-" + Model.TienGiamGia.ToString("N0") + " ₫" : "0 ₫") @(Model.MaKhuyenMaiNavigation != null ? $"({Model.MaKhuyenMaiNavigation.MaCodeKhuyenMai})" : "")</dd></div>
+                    <div class="detail-row">
+                        <dt class="dl-label">Giảm giá (mã KM)</dt>
+                        <dd class="mb-0 text-end">
+                            @(giamKhuyenMai > 0 ? "-" + giamKhuyenMai.ToString("N0") + " ₫" : "0 ₫")
+                            @if (dsKhuyenMai.Any())
+                            {
+                                <div class="cell-sub">@string.Join(", ", dsKhuyenMai.Select(k => k!.MaCodeKhuyenMai))</div>
+                            }
+                        </dd>
+                    </div>
+                    @if (chietKhauTay > 0)
+                    {
+                        <div class="detail-row">
+                            <dt class="dl-label">Chiết khấu thương lượng</dt>
+                            <dd class="mb-0 text-end">-@chietKhauTay.ToString("N0") ₫</dd>
+                        </div>
+                    }
+                    else if (chietKhauTay < 0)
+                    {
+                        <div class="detail-row">
+                            <dt class="dl-label">Phụ thu</dt>
+                            <dd class="mb-0 text-end">@((-chietKhauTay).ToString("N0")) ₫</dd>
+                        </div>
+                    }
                     <div class="detail-row"><dt class="dl-label">Phí vận chuyển</dt><dd class="mb-0 text-end">@Model.PhiVanChuyen.ToString("N0") ₫</dd></div>
+                    @if (Model.ApDungThueVat || Model.TienThueVat > 0)
+                    {
+                        <div class="detail-row"><dt class="dl-label">Thuế VAT (8%)</dt><dd class="mb-0 text-end">@Model.TienThueVat.ToString("N0") ₫</dd></div>
+                    }
                     <div class="detail-row"><dt class="dl-label" style="color:var(--kho-ink);font-weight:600">Thanh toán</dt><dd class="mb-0 text-end"><span class="grand-total" style="color:var(--kho-primary)">@Model.ThanhTien.ToString("N0") ₫</span></dd></div>
                 </dl>
             </div>
@@ -159,5 +240,161 @@
                 }
             </dl>
         </div>
+
+        @* ===== Giao hàng (gộp từ trang Vận chuyển) ===== *@
+        @if (vd != null)
+        {
+            <div class="app-card mt-3">
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                    <h6 class="section-title mb-0"><i class="bi bi-truck"></i>Giao hàng</h6>
+                    @if (daGiao) { <span class="badge bg-success badge-dot">Đã giao</span> }
+                    else if (dangGiao) { <span class="badge bg-info badge-dot">Đang giao</span> }
+                    else if (vd.TrangThai == "CHUA_GIAO") { <span class="badge bg-warning badge-dot">Chưa giao</span> }
+                    else { <span class="badge bg-secondary badge-dot">Chờ xác nhận</span> }
+                </div>
+                <dl class="detail-list">
+                    <div class="detail-row"><dt class="dl-label"><i class="bi bi-upc"></i>Mã vận đơn</dt><dd class="mb-0"><span class="sku">@vd.MaCodeVanDon</span></dd></div>
+                    <div class="detail-row"><dt class="dl-label"><i class="bi bi-calendar3"></i>Tạo vận đơn</dt><dd class="mb-0">@vd.NgayTao.ToString("dd/MM/yyyy HH:mm")</dd></div>
+                    <div class="detail-row"><dt class="dl-label"><i class="bi bi-person-badge"></i>NV giao</dt><dd class="mb-0">@(vd.MaNhanVienGiaoHangNavigation?.HoTen ?? "—")</dd></div>
+                    <div class="detail-row"><dt class="dl-label"><i class="bi bi-play-circle"></i>Bắt đầu giao</dt><dd class="mb-0">@(vd.NgayBatDauGiao?.ToString("dd/MM/yyyy HH:mm") ?? "—")</dd></div>
+                    <div class="detail-row"><dt class="dl-label"><i class="bi bi-check2-circle"></i>Giao thành công</dt><dd class="mb-0">@(vd.NgayGiaoThanhCong?.ToString("dd/MM/yyyy HH:mm") ?? "—")</dd></div>
+                    <div class="detail-row"><dt class="dl-label"><i class="bi bi-sticky"></i>Ghi chú vận đơn</dt><dd class="mb-0">@(string.IsNullOrEmpty(vd.GhiChu) ? "—" : vd.GhiChu)</dd></div>
+                </dl>
+
+                @if (daGiao)
+                {
+                    <div class="callout mt-2 mb-0"><i class="bi bi-lock"></i><span>Vận đơn đã giao nên được khóa: không thể đổi nhân viên giao hay trạng thái.</span></div>
+                }
+                else if (!laGiaoHang && dangGiao)
+                {
+                    <div class="callout mt-2 mb-0"><i class="bi bi-truck"></i><span>Đơn đang được giao. Nhân viên giao hàng sẽ bấm <b>Đã giao</b> khi giao xong.</span></div>
+                }
+                else if (duocDieuPhoi)
+                {
+                    <form asp-action="GanNhanVienGiao" method="post">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="id" value="@Model.MaDonHang" />
+                        <div class="mb-2">
+                            <label class="form-label required">Nhân viên giao</label>
+                            @if (!nvGiaoList.Any())
+                            {
+                                <div class="callout callout--warning mb-2">
+                                    <i class="bi bi-exclamation-triangle"></i>
+                                    <span>Chưa có nhân viên giao hàng đang hoạt động. Vào <b>Nhân viên</b> để thêm hoặc bật lại.</span>
+                                </div>
+                            }
+                            <select name="maNhanVienGiaoHang" class="form-select" @(nvGiaoList.Any() ? "" : "disabled")>
+                                <option value="">@(nvGiaoList.Any() ? "Chọn nhân viên" : "— Chưa có nhân viên giao hàng —")</option>
+                                @foreach (var nv in nvGiaoList)
+                                {
+                                    if (vd.MaNhanVienGiaoHang == nv.MaNguoiDung)
+                                    { <option value="@nv.MaNguoiDung" selected>@nv.HoTen</option> }
+                                    else
+                                    { <option value="@nv.MaNguoiDung">@nv.HoTen</option> }
+                                }
+                            </select>
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label">Ghi chú vận đơn</label>
+                            <textarea name="ghiChuGiao" class="form-control" rows="2">@vd.GhiChu</textarea>
+                        </div>
+                        <button class="btn btn-primary w-100" @(nvGiaoList.Any() ? "" : "disabled")>
+                            <i class="bi bi-check2"></i>Lưu thông tin giao
+                        </button>
+                    </form>
+                    <div class="callout mt-2 mb-0"><i class="bi bi-info-circle"></i><span>Trạng thái <b>Đang giao / Đã giao</b> do nhân viên được phân công cập nhật trên tab <b>Đơn giao</b>.</span></div>
+                }
+                else if (laGiaoHang && cuaToi)
+                {
+                    @if (!donDaXacNhan)
+                    {
+                        <div class="callout callout--warning mb-0"><i class="bi bi-exclamation-triangle"></i><span>Đơn còn <b>Chờ xác nhận</b>. Vui lòng chờ quản lý hoặc nhân viên bán hàng xác nhận đơn trước khi giao.</span></div>
+                    }
+                    else if (vd.TrangThai == "CHUA_GIAO")
+                    {
+                        <button type="button" class="btn btn-success w-100" data-bs-toggle="modal" data-bs-target="#giaoHang">
+                            <i class="bi bi-truck"></i>Giao hàng
+                        </button>
+                    }
+                    else if (dangGiao)
+                    {
+                        <button type="button" class="btn btn-success w-100" data-bs-toggle="modal" data-bs-target="#daGiao">
+                            <i class="bi bi-check2-circle"></i>Đã giao
+                        </button>
+                    }
+                }
+                else
+                {
+                    <div class="callout mb-0"><i class="bi bi-eye"></i><span>Bạn chỉ xem được trạng thái giao hàng. Chỉ nhân viên được phân công mới cập nhật được.</span></div>
+                }
+                @* In phiếu giao ngay khi đã có nhân viên giao (không cần chờ giao xong). *@
+                @if (vd.MaNhanVienGiaoHang != null)
+                {
+                    <a asp-action="InPhieuGiaoHang" asp-route-id="@Model.MaDonHang" target="_blank" class="btn btn-outline-primary w-100 mt-2">
+                        <i class="bi bi-printer"></i>In phiếu giao
+                    </a>
+                }
+            </div>
+        }
     </div>
 </div>
+
+@if (vd != null && laGiaoHang && cuaToi && donDaXacNhan)
+{
+    if (vd.TrangThai == "CHUA_GIAO")
+    {
+        <div class="modal fade" id="giaoHang" tabindex="-1">
+            <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+                <div class="modal-header">
+                    <h6 class="modal-title"><i class="bi bi-truck"></i>Bắt đầu giao đơn @Model.MaCodeDonHang</h6>
+                    <button class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+                </div>
+                <form asp-action="CapNhatTrangThaiGiao" method="post">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="id" value="@Model.MaDonHang" />
+                    <input type="hidden" name="trangThai" value="DANG_GIAO" />
+                    <div class="modal-body">
+                        <dl class="detail-list">
+                            <div class="detail-row"><dt class="dl-label">Đơn hàng</dt><dd class="mb-0"><span class="sku">@Model.MaCodeDonHang</span></dd></div>
+                            <div class="detail-row"><dt class="dl-label">Người nhận</dt><dd class="mb-0">@Model.TenKhachHangGiao</dd></div>
+                            <div class="detail-row"><dt class="dl-label">NV giao</dt><dd class="mb-0">@(vd.MaNhanVienGiaoHangNavigation?.HoTen ?? "—")</dd></div>
+                        </dl>
+                        <div class="callout mt-3"><i class="bi bi-info-circle"></i><span>Trạng thái chuyển sang <b>Đang giao</b>, kèm ngày giờ bắt đầu giao.</span></div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Để sau</button>
+                        <button class="btn btn-success"><i class="bi bi-truck"></i>Bắt đầu giao</button>
+                    </div>
+                </form>
+            </div></div>
+        </div>
+    }
+    else if (dangGiao)
+    {
+        <div class="modal fade" id="daGiao" tabindex="-1">
+            <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+                <div class="modal-header">
+                    <h6 class="modal-title"><i class="bi bi-check2-circle"></i>Xác nhận đã giao đơn @Model.MaCodeDonHang</h6>
+                    <button class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+                </div>
+                <form asp-action="CapNhatTrangThaiGiao" method="post">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="id" value="@Model.MaDonHang" />
+                    <input type="hidden" name="trangThai" value="DA_GIAO" />
+                    <div class="modal-body">
+                        <dl class="detail-list">
+                            <div class="detail-row"><dt class="dl-label">Đơn hàng</dt><dd class="mb-0"><span class="sku">@Model.MaCodeDonHang</span></dd></div>
+                            <div class="detail-row"><dt class="dl-label">Người nhận</dt><dd class="mb-0">@Model.TenKhachHangGiao</dd></div>
+                            <div class="detail-row"><dt class="dl-label">NV giao</dt><dd class="mb-0">@(vd.MaNhanVienGiaoHangNavigation?.HoTen ?? "—")</dd></div>
+                        </dl>
+                        <div class="callout mt-3"><i class="bi bi-info-circle"></i><span>Sau khi xác nhận, vận đơn khóa ở <b>Đã giao</b> và không thay đổi lại được. Đơn hàng chuyển sang <b>Hoàn tất</b> + <b>Đã thanh toán</b>.</span></div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Để sau</button>
+                        <button class="btn btn-success"><i class="bi bi-check2-circle"></i>Xác nhận đã giao</button>
+                    </div>
+                </form>
+            </div></div>
+        </div>
+    }
+}
