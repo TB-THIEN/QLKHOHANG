@@ -14,12 +14,28 @@
 
     var tongSoLuong = dh.ChiTietDonHangs.Sum(c => c.SoLuong);
     var nvGiao = vd.MaNhanVienGiaoHangNavigation?.HoTen;
+
+    // Các chương trình khuyến mãi đã áp (đơn mới có thể nhiều chương trình).
+    var dsKhuyenMai = dh.DonHangKhuyenMais
+        .Select(k => k.MaKhuyenMaiNavigation?.MaCodeKhuyenMai)
+        .Where(m => !string.IsNullOrWhiteSpace(m))
+        .Select(m => m!)
+        .ToList();
+    if (dsKhuyenMai.Count == 0 && dh.MaKhuyenMaiNavigation != null)
+        dsKhuyenMai.Add(dh.MaKhuyenMaiNavigation.MaCodeKhuyenMai);
+
+    // tien_giam_gia là số giảm thực tế: phần thương lượng (giá niêm yết - giá đã chốt)
+    // + tiền khuyến mãi. Tách riêng để phiếu giao ghi đúng nguồn giảm.
+    var giamKhuyenMai = dh.DonHangKhuyenMais.Sum(k => k.SoTienGiam);
+    if (dh.DonHangKhuyenMais.Count == 0 && dh.MaKhuyenMaiNavigation != null)
+        giamKhuyenMai = dh.TienGiamGia;
+    var chietKhauTay = dh.TienGiamGia - giamKhuyenMai;
 }
 <div class="in-toolbar">
     <button type="button" class="in-btn in-btn--primary" onclick="window.print()">
         <i class="bi bi-printer"></i> In phiếu giao hàng
     </button>
-    <a class="in-btn in-btn--ghost" asp-action="GanNhanVien" asp-route-id="@vd.MaVanDon">Quay lại vận đơn</a>
+    <a class="in-btn in-btn--ghost" asp-controller="DonHang" asp-action="Details" asp-route-id="@vd.MaDonHang">Quay lại đơn hàng</a>
     <span class="in-toolbar__note">Hoặc bấm Ctrl+P để in / lưu PDF (khổ A4).</span>
 </div>
 
@@ -89,7 +105,7 @@
             <tr>
                 <td class="num">@stt</td>
                 <td>
-                    @ct.MaSkuNavigation?.MaMauSanPhamNavigation?.TenSanPham
+                    @ct.MaSkuNavigation?.MaMauSanPhamNavigation?.TenSanPham@(ct.DonGia == 0 ? " (tặng)" : "")
                     <span class="in-table__sku">@ct.MaSkuNavigation?.MaCodeSku</span>
                 </td>
                 <td class="num">@ct.SoLuong</td>
@@ -108,19 +124,40 @@
                 <td colspan="3" class="in-table__label">Tổng tiền hàng</td>
                 <td colspan="2" class="num">@dh.TongTienHang.ToString("N0") đ</td>
             </tr>
-            @if (dh.TienGiamGia > 0)
+            @if (giamKhuyenMai > 0)
             {
                 <tr>
                     <td colspan="3" class="in-table__label">
-                        Giảm giá@(dh.MaKhuyenMaiNavigation != null ? " (" + dh.MaKhuyenMaiNavigation.MaCodeKhuyenMai + ")" : "")
+                        Giảm giá KM@(dsKhuyenMai.Count > 0 ? " (" + string.Join(", ", dsKhuyenMai) + ")" : "")
                     </td>
-                    <td colspan="2" class="num">-@dh.TienGiamGia.ToString("N0") đ</td>
+                    <td colspan="2" class="num">-@giamKhuyenMai.ToString("N0") đ</td>
+                </tr>
+            }
+            @if (chietKhauTay > 0)
+            {
+                <tr>
+                    <td colspan="3" class="in-table__label">Chiết khấu thương lượng</td>
+                    <td colspan="2" class="num">-@chietKhauTay.ToString("N0") đ</td>
+                </tr>
+            }
+            else if (chietKhauTay < 0)
+            {
+                <tr>
+                    <td colspan="3" class="in-table__label">Phụ thu</td>
+                    <td colspan="2" class="num">@((-chietKhauTay).ToString("N0")) đ</td>
                 </tr>
             }
             <tr>
                 <td colspan="3" class="in-table__label">Phí vận chuyển</td>
                 <td colspan="2" class="num">@dh.PhiVanChuyen.ToString("N0") đ</td>
             </tr>
+            @if (dh.ApDungThueVat || dh.TienThueVat > 0)
+            {
+                <tr>
+                    <td colspan="3" class="in-table__label">Thuế VAT (8%)</td>
+                    <td colspan="2" class="num">@dh.TienThueVat.ToString("N0") đ</td>
+                </tr>
+            }
             <tr>
                 <td colspan="3" class="in-table__label in-table__grand">Tổng cộng thanh toán</td>
                 <td colspan="2" class="num in-table__grand">@dh.ThanhTien.ToString("N0") đ</td>

@@ -30,6 +30,8 @@ public partial class DoAnQlkContext : DbContext
 
     public virtual DbSet<DonHang> DonHangs { get; set; }
 
+    public virtual DbSet<DonHangKhuyenMai> DonHangKhuyenMais { get; set; }
+
     public virtual DbSet<KeHang> KeHangs { get; set; }
 
     public virtual DbSet<HinhAnhSanPham> HinhAnhSanPhams { get; set; }
@@ -235,6 +237,7 @@ public partial class DoAnQlkContext : DbContext
                 tb.HasTrigger("trg_donhang_hoan_ton_khi_huy");
                 tb.HasTrigger("trg_donhang_hoan_ton_khi_tra");
                 tb.HasTrigger("trg_donhang_kiemtra_khuyenmai");
+                tb.HasTrigger("trg_donhang_hoan_luot_khuyenmai");
             });
 
             entity.HasIndex(e => e.MaKhachHang, "IX_donhang_makhachhang");
@@ -283,6 +286,13 @@ public partial class DoAnQlkContext : DbContext
             entity.Property(e => e.PhiVanChuyen)
                 .HasColumnType("decimal(15, 2)")
                 .HasColumnName("phi_van_chuyen");
+            entity.Property(e => e.ApDungThueVat)
+                .HasDefaultValue(false)
+                .HasColumnName("ap_dung_thue_vat");
+            entity.Property(e => e.TienThueVat)
+                .HasColumnType("decimal(15, 2)")
+                .HasDefaultValue(0m)
+                .HasColumnName("tien_thue_vat");
             entity.Property(e => e.SdtKhachHangGiao)
                 .HasMaxLength(20)
                 .IsUnicode(false)
@@ -433,6 +443,38 @@ public partial class DoAnQlkContext : DbContext
             entity.Property(e => e.TrangThaiHoatDong)
                 .HasDefaultValue(true)
                 .HasColumnName("trang_thai_hoat_dong");
+            entity.Property(e => e.SoLuongMua).HasColumnName("so_luong_mua");
+            entity.Property(e => e.SoLuongTang).HasColumnName("so_luong_tang");
+            entity.Property(e => e.MaSkuTang).HasColumnName("ma_sku_tang");
+
+            entity.HasOne(d => d.MaSkuTangNavigation).WithMany()
+                .HasForeignKey(d => d.MaSkuTang)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_khuyenmai_sku_tang");
+        });
+
+        modelBuilder.Entity<DonHangKhuyenMai>(entity =>
+        {
+            entity.HasKey(e => new { e.MaDonHang, e.MaKhuyenMai }).HasName("PK_donhang_khuyenmai");
+
+            entity.ToTable("don_hang_khuyen_mai");
+
+            entity.HasIndex(e => e.MaKhuyenMai, "IX_dhkm_khuyenmai");
+
+            entity.Property(e => e.MaDonHang).HasColumnName("ma_don_hang");
+            entity.Property(e => e.MaKhuyenMai).HasColumnName("ma_khuyen_mai");
+            entity.Property(e => e.SoTienGiam)
+                .HasColumnType("decimal(15, 2)")
+                .HasColumnName("so_tien_giam");
+
+            entity.HasOne(d => d.MaDonHangNavigation).WithMany(p => p.DonHangKhuyenMais)
+                .HasForeignKey(d => d.MaDonHang)
+                .HasConstraintName("FK_dhkm_donhang");
+
+            entity.HasOne(d => d.MaKhuyenMaiNavigation).WithMany(p => p.DonHangKhuyenMais)
+                .HasForeignKey(d => d.MaKhuyenMai)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_dhkm_khuyenmai");
         });
 
         modelBuilder.Entity<MatKhauDatLai>(entity =>
@@ -823,6 +865,10 @@ public partial class DoAnQlkContext : DbContext
             entity.Property(e => e.GiaTien)
                 .HasColumnType("decimal(15, 2)")
                 .HasColumnName("gia_tien");
+            entity.Property(e => e.GiaVon)
+                .HasColumnType("decimal(15, 2)")
+                .HasDefaultValue(0m)
+                .HasColumnName("gia_von");
             entity.Property(e => e.MaCodeSku)
                 .HasMaxLength(50)
                 .IsUnicode(false)
@@ -938,6 +984,8 @@ public partial class DoAnQlkContext : DbContext
                 .HasColumnName("ma_code_van_don");
             entity.Property(e => e.MaDonHang).HasColumnName("ma_don_hang");
             entity.Property(e => e.MaNhanVienGiaoHang).HasColumnName("ma_nhan_vien_giao_hang");
+            entity.Property(e => e.NgayBatDauGiao).HasColumnName("ngay_bat_dau_giao");
+            entity.Property(e => e.NgayGiaoThanhCong).HasColumnName("ngay_giao_thanh_cong");
             entity.Property(e => e.NgayCapNhat)
                 .HasDefaultValueSql("(getdate())")
                 .HasColumnName("ngay_cap_nhat");

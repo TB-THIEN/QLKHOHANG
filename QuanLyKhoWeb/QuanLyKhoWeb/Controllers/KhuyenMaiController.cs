@@ -36,7 +36,10 @@ namespace QuanLyKhoWeb.Controllers
 
         public async Task<IActionResult> Details(int id)
         {
-            var km = await _context.KhuyenMais.FindAsync(id);
+            var km = await _context.KhuyenMais
+                .Include(k => k.MaSkuTangNavigation)
+                    .ThenInclude(s => s!.MaMauSanPhamNavigation)
+                .FirstOrDefaultAsync(k => k.MaKhuyenMai == id);
             if (km == null) return NotFound();
             return View(km);
         }
@@ -48,6 +51,7 @@ namespace QuanLyKhoWeb.Controllers
         {
             // Mã tự sinh, chỉ hiển thị trước để biết (không nhập tay)
             ViewBag.MaTuSinh = await SinhMaKeTiep();
+            await NapSkuTangAsync();
             return View(new KhuyenMaiCreateVm());
         }
 
@@ -71,6 +75,7 @@ namespace QuanLyKhoWeb.Controllers
             if (!ModelState.IsValid)
             {
                 ViewBag.MaTuSinh = vm.MaCodeKhuyenMai;
+                await NapSkuTangAsync();
                 return View(vm);
             }
 
@@ -78,15 +83,19 @@ namespace QuanLyKhoWeb.Controllers
             {
                 MaCodeKhuyenMai = vm.MaCodeKhuyenMai.Trim(),
                 TenKhuyenMai = vm.TenKhuyenMai.Trim(),
-                LoaiGiamGia = vm.LoaiGiamGia, // chỉ giảm giá đơn hàng
-                GiaTriGiam = vm.GiaTriGiam!.Value,
+                LoaiGiamGia = vm.LoaiGiamGia,
+                // TANG_HANG không giảm tiền, chỉ tặng hàng.
+                GiaTriGiam = vm.LoaiGiamGia == "TANG_HANG" ? 0 : vm.GiaTriGiam!.Value,
                 GiaTriDonToiThieu = vm.GiaTriDonToiThieu,
                 SoLanSuDungToiDa = vm.SoLanSuDungToiDa, // nhập số lần, bỏ checkbox/mỗi khách 1 lần
                 SoLanDaDung = 0,
                 NgayBatDau = vm.NgayBatDau,
                 NgayKetThuc = vm.NgayKetThuc,
                 TrangThaiHoatDong = true,
-                NgayTao = DateTime.Now
+                NgayTao = DateTime.Now,
+                SoLuongMua = vm.LoaiGiamGia == "TANG_HANG" ? vm.SoLuongMua : null,
+                SoLuongTang = vm.LoaiGiamGia == "TANG_HANG" ? vm.SoLuongTang : null,
+                MaSkuTang = vm.LoaiGiamGia == "TANG_HANG" ? vm.MaSkuTang : null
             });
             await _context.SaveChangesAsync();
             TempData["ThongBao"] = $"Đã tạo mã {vm.MaCodeKhuyenMai}.";
@@ -109,6 +118,7 @@ namespace QuanLyKhoWeb.Controllers
         {
             var km = await _context.KhuyenMais.FindAsync(id);
             if (km == null) return NotFound();
+            await NapSkuTangAsync();
             return View(new KhuyenMaiCreateVm
             {
                 MaCodeKhuyenMai = km.MaCodeKhuyenMai,
@@ -118,7 +128,10 @@ namespace QuanLyKhoWeb.Controllers
                 GiaTriDonToiThieu = km.GiaTriDonToiThieu ?? 0,
                 SoLanSuDungToiDa = km.SoLanSuDungToiDa,
                 NgayBatDau = km.NgayBatDau,
-                NgayKetThuc = km.NgayKetThuc
+                NgayKetThuc = km.NgayKetThuc,
+                SoLuongMua = km.SoLuongMua,
+                SoLuongTang = km.SoLuongTang,
+                MaSkuTang = km.MaSkuTang
             });
         }
 
@@ -143,15 +156,22 @@ namespace QuanLyKhoWeb.Controllers
                 nameof(vm.GiaTriDonToiThieu));
             if (vm.SoLanSuDungToiDa.HasValue && vm.SoLanSuDungToiDa < km.SoLanDaDung)
                 ModelState.AddModelError(nameof(vm.SoLanSuDungToiDa), $"Giới hạn không được thấp hơn số đã dùng ({km.SoLanDaDung}).");
-            if (!ModelState.IsValid) return View(vm);
+            if (!ModelState.IsValid)
+            {
+                await NapSkuTangAsync();
+                return View(vm);
+            }
 
             km.TenKhuyenMai = vm.TenKhuyenMai.Trim();
             km.LoaiGiamGia = vm.LoaiGiamGia;
-            km.GiaTriGiam = vm.GiaTriGiam!.Value;
+            km.GiaTriGiam = vm.LoaiGiamGia == "TANG_HANG" ? 0 : vm.GiaTriGiam!.Value;
             km.GiaTriDonToiThieu = vm.GiaTriDonToiThieu;
             km.SoLanSuDungToiDa = vm.SoLanSuDungToiDa;
             km.NgayBatDau = vm.NgayBatDau;
             km.NgayKetThuc = vm.NgayKetThuc;
+            km.SoLuongMua = vm.LoaiGiamGia == "TANG_HANG" ? vm.SoLuongMua : null;
+            km.SoLuongTang = vm.LoaiGiamGia == "TANG_HANG" ? vm.SoLuongTang : null;
+            km.MaSkuTang = vm.LoaiGiamGia == "TANG_HANG" ? vm.MaSkuTang : null;
             await _context.SaveChangesAsync();
             TempData["ThongBao"] = $"Đã cập nhật mã {km.MaCodeKhuyenMai}.";
             return RedirectToAction(nameof(Details), new { id });
@@ -186,10 +206,28 @@ namespace QuanLyKhoWeb.Controllers
             return ma;
         }
 
-        // Điều kiện giảm giá: PERCENT chỉ nhận số nguyên 1-100; FIXED_AMOUNT nhập số tiền > 0
+        // Điều kiện giảm giá: PERCENT chỉ nhận số nguyên 1-100; FIXED_AMOUNT nhập số tiền > 0;
+        // TANG_HANG cần đủ số mua/số tặng và chọn đúng SKU tặng đang còn bán.
         private void KiemTraGiaTriGiam(KhuyenMaiCreateVm vm, int? daDung)
         {
-            if (vm.GiaTriGiam == null) return; // để [Required] báo, tránh lỗi null
+            if (vm.LoaiGiamGia == "TANG_HANG")
+            {
+                if (vm.SoLuongMua is null or <= 0)
+                    ModelState.AddModelError(nameof(vm.SoLuongMua), "Số lượng mua phải lớn hơn 0.");
+                if (vm.SoLuongTang is null or <= 0)
+                    ModelState.AddModelError(nameof(vm.SoLuongTang), "Số lượng tặng phải lớn hơn 0.");
+                if (vm.MaSkuTang is null or <= 0)
+                    ModelState.AddModelError(nameof(vm.MaSkuTang), "Vui lòng chọn sản phẩm tặng.");
+                else if (!_context.SanPhamSkus.Any(s => s.MaSku == vm.MaSkuTang.Value))
+                    ModelState.AddModelError(nameof(vm.MaSkuTang), "Sản phẩm tặng không tồn tại.");
+                return;
+            }
+
+            if (vm.GiaTriGiam == null)
+            {
+                ModelState.AddModelError(nameof(vm.GiaTriGiam), "Vui lòng nhập giá trị giảm.");
+                return;
+            }
             var gt = vm.GiaTriGiam.Value;
             if (vm.LoaiGiamGia == "PERCENT")
             {
@@ -205,6 +243,23 @@ namespace QuanLyKhoWeb.Controllers
             {
                 ModelState.AddModelError(nameof(vm.LoaiGiamGia), "Vui lòng chọn loại giảm giá.");
             }
+        }
+
+        // Danh sách SKU đang bán để chọn làm hàng tặng.
+        private async Task NapSkuTangAsync()
+        {
+            ViewBag.Skus = await _context.SanPhamSkus
+                .Include(s => s.MaMauSanPhamNavigation)
+                .Where(s => s.SoLuong > 0)
+                .OrderBy(s => s.MaCodeSku)
+                .Take(200)
+                .Select(s => new SkuTangChonVm
+                {
+                    MaSku = s.MaSku,
+                    MaCodeSku = s.MaCodeSku,
+                    Ten = s.MaMauSanPhamNavigation.TenSanPham
+                })
+                .ToListAsync();
         }
     }
 }

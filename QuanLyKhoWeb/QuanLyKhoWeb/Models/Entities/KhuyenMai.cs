@@ -29,5 +29,17 @@ public partial class KhuyenMai
 
     public int SoLanDaDung { get; set; }
 
+    // Loại TANG_HANG: mua đủ SoLuongMua sản phẩm trong đơn thì tặng SoLuongTang
+    // sản phẩm MaSkuTang (thêm dòng giá 0, vẫn trừ kho).
+    public int? SoLuongMua { get; set; }
+
+    public int? SoLuongTang { get; set; }
+
+    public int? MaSkuTang { get; set; }
+
+    public virtual SanPhamSku? MaSkuTangNavigation { get; set; }
+
+    public virtual ICollection<DonHangKhuyenMai> DonHangKhuyenMais { get; set; } = new List<DonHangKhuyenMai>();
+
     public virtual ICollection<DonHang> DonHangs { get; set; } = new List<DonHang>();
 }

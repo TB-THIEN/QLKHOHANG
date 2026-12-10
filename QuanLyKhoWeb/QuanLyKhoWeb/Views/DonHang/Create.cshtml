@@ -10,11 +10,11 @@
     </div>
     <a asp-action="Index" class="btn btn-outline-secondary"><i class="bi bi-arrow-left"></i>Quay lại</a>
 </div>
-<div asp-validation-summary="ModelOnly" class="alert alert-danger" style="display:@(ViewData.ModelState.IsValid ? "none" : "block")"></div>
 
 <form asp-action="Create" method="post" id="frmDon" class="form-layout">
     @Html.AntiForgeryToken()
     <div class="form-main">
+        <div asp-validation-summary="ModelOnly" class="alert alert-danger" style="display:@(ViewData.ModelState.IsValid ? "none" : "block")"></div>
         <div class="form-sheet">
             <div class="form-sheet__slug">
                 <span class="sku">Đơn mới</span>
@@ -34,7 +34,7 @@
                 </table>
             </div>
             <span class="text-danger">@if (ViewData.ModelState.TryGetValue("SoLuongs", out var loiSl) && loiSl.Errors.Count > 0) { @loiSl.Errors[0].ErrorMessage }</span>
-            <div class="text-danger mt-2" id="canhBaoSl" role="alert" hidden></div>
+            <div class="canh-bao mt-2" id="canhBaoSl" role="alert" hidden><i class="bi bi-exclamation-triangle"></i><span id="canhBaoSlText"></span></div>
         </div>
 
         <div class="form-block">
@@ -62,9 +62,21 @@
                         <option value="TAI_SHOP">Nhận tại shop</option>
                     </select>
                 </div>
+                <div id="khoiNvGiao">
+                    <label asp-for="MaNhanVienGiaoHang" class="form-label">Nhân viên giao hàng</label>
+                    <select asp-for="MaNhanVienGiaoHang" class="form-select">
+                        <option value="">— Chưa phân công —</option>
+                        @foreach (var nv in (ViewBag.NvGiaoHang as List<QuanLyKhoWeb.Models.Entities.NguoiDung> ?? new()))
+                        {
+                            <option value="@nv.MaNguoiDung">@nv.HoTen</option>
+                        }
+                    </select>
+                    <span class="form-hint">Chỉ áp dụng cho đơn Giao hàng. Có thể đổi lại trong chi tiết đơn.</span>
+                    <span asp-validation-for="MaNhanVienGiaoHang" class="text-danger"></span>
+                </div>
                 <div>
-                    <label class="form-label">Phí vận chuyển</label>
-                    <input asp-for="PhiVanChuyen" type="text" inputmode="numeric" class="form-control money" />
+                    <label asp-for="PhiVanChuyen" class="form-label">Phí vận chuyển</label>
+                    <input asp-for="PhiVanChuyen" type="text" inputmode="numeric" class="form-control money" id="phiShip" />
                 </div>
                 <div class="span-full">
                     <label class="form-label">Ghi chú</label>
@@ -73,6 +85,11 @@
             </div>
         </div>
             </div>
+        </div>
+
+        <div class="form-actions d-lg-none">
+            <button class="btn btn-primary"><i class="bi bi-check2"></i>Tạo đơn hàng</button>
+            <a asp-action="Index" class="btn btn-outline-secondary">Hủy</a>
         </div>
     </div>
 
@@ -85,20 +102,76 @@
                     Icon = "bi-receipt",
                     ChoSinh = true
                 })" />
-                <div>
-                    <label asp-for="MaKhuyenMai" class="form-label"><i class="bi bi-ticket-perforated me-1"></i>Mã giảm giá</label>
-                    <select asp-for="MaKhuyenMai" class="form-select">
-                        <option value="">Không dùng mã</option>
-                        @foreach (var k in kms)
-                        {
-                            <option value="@k.MaKhuyenMai">@k.MaCodeKhuyenMai — @k.TenKhuyenMai (@(k.LoaiGiamGia == "PERCENT" ? k.GiaTriGiam + "%" : k.GiaTriGiam.ToString("N0") + "đ"))</option>
-                        }
-                    </select>
-                    <span asp-validation-for="MaKhuyenMai" class="text-danger"></span>
+                <div class="mb-2">
+                    <label class="form-label"><i class="bi bi-ticket-perforated me-1"></i>Chương trình khuyến mãi</label>
+                    @if (!kms.Any())
+                    {
+                        <div class="cell-sub">Hiện không có chương trình nào đang chạy.</div>
+                    }
+                    else
+                    {
+                        <div class="d-flex gap-2">
+                            <select id="selKm" class="form-select" aria-label="Chọn chương trình khuyến mãi">
+                                <option value="">— Chọn chương trình —</option>
+                                @foreach (var k in kms)
+                                {
+                                    var nhan = k.LoaiGiamGia switch
+                                    {
+                                        "PERCENT" => k.GiaTriGiam.ToString("0.##") + "%",
+                                        "FIXED_AMOUNT" => k.GiaTriGiam.ToString("N0") + "đ",
+                                        "TANG_HANG" => $"Mua {k.SoLuongMua} tặng {k.SoLuongTang}",
+                                        _ => ""
+                                    };
+                                    var gtInv = k.GiaTriGiam.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+                                    var ttInv = (k.GiaTriDonToiThieu ?? 0).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+                                    <option value="@k.MaKhuyenMai"
+                                            data-loai="@k.LoaiGiamGia"
+                                            data-gia-tri="@gtInv"
+                                            data-toithieu="@ttInv"
+                                            data-mua="@k.SoLuongMua" data-tang="@k.SoLuongTang"
+                                            data-ten="@k.TenKhuyenMai" data-ma="@k.MaCodeKhuyenMai">@k.TenKhuyenMai · @k.MaCodeKhuyenMai · @nhan</option>
+                                }
+                            </select>
+                            <button type="button" id="btnThemKm" class="btn btn-outline-primary text-nowrap"><i class="bi bi-plus-lg"></i>Thêm</button>
+                        </div>
+                        <div id="dsKmDaChon" class="km-da-chon mt-2">
+                            @foreach (var id in Model.MaKhuyenMais)
+                            {
+                                <span class="km-chip" data-id="@id"></span>
+                            }
+                        </div>
+                        <span class="form-hint">Áp được nhiều chương trình cùng lúc: chọn rồi bấm Thêm. Chương trình “mua X tặng Y” tự thêm hàng tặng giá 0 và vẫn trừ kho.</span>
+                    }
+                    <span asp-validation-for="MaKhuyenMais" class="text-danger"></span>
+                </div>
+                <dl class="detail-list mb-0">
+                    <div class="detail-row"><dt class="dl-label">Tạm tính hàng</dt><dd class="mb-0 text-end" id="tamTinh">0 đ</dd></div>
+                    <div class="detail-row" id="dongThuongLuong" hidden>
+                        <dt class="dl-label" id="nhanThuongLuong">Chiết khấu thương lượng</dt>
+                        <dd class="mb-0 text-end" id="giamThuongLuong">0 đ</dd>
+                    </div>
+                    <div class="detail-row"><dt class="dl-label">Giảm giá (mã KM)</dt><dd class="mb-0 text-end" id="giamGia">0 đ</dd></div>
+                    <div class="detail-row"><dt class="dl-label">Phí vận chuyển</dt><dd class="mb-0 text-end" id="phiShipHien">0 đ</dd></div>
+                    <div class="detail-row" id="dongVat" hidden>
+                        <dt class="dl-label">Thuế VAT (8%)</dt>
+                        <dd class="mb-0 text-end" id="tienVat">0 đ</dd>
+                    </div>
+                </dl>
+                <div class="form-check mt-2">
+                    <input asp-for="ApDungThueVat" class="form-check-input" />
+                    <label asp-for="ApDungThueVat" class="form-check-label">Áp dụng thuế VAT 8%</label>
+                    <span class="form-hint d-block">Không chọn thì đơn không cộng thuế và hóa đơn cũng không in dòng VAT.</span>
+                </div>
+                <div class="mt-2">
+                    <label for="giaThuongLuong" class="form-label">Giá sau thương lượng</label>
+                    <input asp-for="GiaThuongLuong" type="text" inputmode="numeric" class="form-control money"
+                           id="giaThuongLuong" placeholder="Để trống = giá niêm yết" />
+                    <span class="form-hint">Nhập giá bán đã chốt với khách (trước khuyến mãi). Mã giảm giá sẽ giảm trên giá này, không phải giá niêm yết.</span>
+                    <span asp-validation-for="GiaThuongLuong" class="text-danger"></span>
                 </div>
                 <div class="summary-total">
-                    <span>Tạm tính</span>
-                    <strong id="tamTinh">0 đ</strong>
+                    <span>Tổng thanh toán</span>
+                    <strong id="tongThanhToan">0 đ</strong>
                 </div>
             </div>
             <div class="summary-actions">
@@ -108,7 +181,7 @@
         </div>
         <div class="summary-card">
             <div class="summary-body">
-                <div class="summary-note"><i class="bi bi-info-circle"></i><span>Đơn giao hàng sẽ tự tạo vận đơn. Tồn kho trừ ngay khi tạo. <b>Mã đơn</b> do hệ thống cấp khi lưu.</span></div>
+                <div class="summary-note"><i class="bi bi-info-circle"></i><span>Đơn giao hàng tự tạo vận đơn và có thể gán nhân viên giao ngay khi tạo. Sau khi xác nhận, đơn chuyển sang <b>Chưa giao</b> để nhân viên giao bấm <b>Giao hàng</b>. Tồn kho trừ ngay khi tạo; <b>Mã đơn</b> do hệ thống cấp khi lưu.</span></div>
             </div>
         </div>
     </aside>
@@ -150,17 +223,161 @@ function themDong(sp) {
   items.push({...sp, sl: 1});
   render();
 }
-function capNhatTong() {
-  let tong = 0;
-  items.forEach(it => { tong += it.giaTien * it.sl; });
-  document.getElementById('tamTinh').textContent = fmt(tong);
+
+// Đọc số tiền người dùng gõ (cho phép "1.500.000", "1500000", "1500000 đ")
+function docTien(el) {
+  if (!el) return 0;
+  const so = (el.value || '').replace(/[^\d]/g, '');
+  return so ? parseInt(so, 10) : 0;
 }
+
+// Danh sách chương trình đã áp cho đơn: chọn từ listdown rồi bấm Thêm.
+// Mỗi chương trình thành 1 chip có nút bỏ, kèm input hidden MaKhuyenMais.
+let kmDaChon = [];
+const selKm = document.getElementById('selKm');
+const dsKmBox = document.getElementById('dsKmDaChon');
+const btnThemKm = document.getElementById('btnThemKm');
+
+function timOptionKm(id) {
+  return selKm ? selKm.querySelector('option[value="' + id + '"]') : null;
+}
+function docKmTuOption(o) {
+  return {
+    id: parseInt(o.value, 10),
+    ten: o.dataset.ten || '',
+    ma: o.dataset.ma || '',
+    loai: o.dataset.loai || '',
+    giaTri: Number(o.dataset.giaTri || 0),
+    toiThieu: Number(o.dataset.toithieu || 0)
+  };
+}
+function veKmDaChon() {
+  if (!dsKmBox) return;
+  dsKmBox.innerHTML = '';
+  kmDaChon.forEach(k => {
+    const chip = document.createElement('span');
+    chip.className = 'km-chip';
+
+    const ten = document.createElement('span');
+    ten.innerHTML = '<i class="bi bi-ticket-perforated"></i> ';
+    ten.appendChild(document.createTextNode(k.ten));
+
+    const ma = document.createElement('span');
+    ma.className = 'km-chip__ma';
+    ma.textContent = k.ma;
+
+    const x = document.createElement('button');
+    x.type = 'button';
+    x.className = 'km-chip__x';
+    x.setAttribute('aria-label', 'Bỏ chương trình ' + k.ten);
+    x.innerHTML = '&times;';
+    x.onclick = () => { kmDaChon = kmDaChon.filter(v => v.id !== k.id); veKmDaChon(); };
+
+    const hidden = document.createElement('input');
+    hidden.type = 'hidden';
+    hidden.name = 'MaKhuyenMais';
+    hidden.value = k.id;
+
+    chip.appendChild(ten);
+    chip.appendChild(ma);
+    chip.appendChild(x);
+    chip.appendChild(hidden);
+    dsKmBox.appendChild(chip);
+  });
+  capNhatTong();
+}
+if (btnThemKm) {
+  btnThemKm.addEventListener('click', () => {
+    const id = parseInt(selKm.value, 10);
+    if (!id) { selKm.focus(); return; }
+    if (!kmDaChon.some(k => k.id === id)) {
+      const o = timOptionKm(id);
+      if (o) kmDaChon.push(docKmTuOption(o));
+    }
+    selKm.value = '';
+    veKmDaChon();
+  });
+}
+if (dsKmBox) {
+  // Khôi phục lựa chọn khi server trả lại form kèm lỗi nhập liệu.
+  const ids = Array.from(dsKmBox.querySelectorAll('.km-chip'))
+    .map(e => parseInt(e.dataset.id, 10))
+    .filter(n => !isNaN(n));
+  kmDaChon = [];
+  ids.forEach(id => {
+    const o = timOptionKm(id);
+    if (o) kmDaChon.push(docKmTuOption(o));
+  });
+  veKmDaChon();
+}
+
+// Tính tiền giảm của các mã trên GIÁ SAU THƯƠNG LƯỢNG (không phải giá niêm yết).
+// Server tính lại lần cuối, đây chỉ để nhân viên thấy trước con số.
+function tinhGiamGia(giaHang) {
+  let giam = 0;
+  kmDaChon.forEach(k => {
+    if (giaHang < k.toiThieu) return;
+    if (k.loai === 'PERCENT') giam += giaHang * k.giaTri / 100;
+    else if (k.loai === 'FIXED_AMOUNT') giam += k.giaTri;
+    // TANG_HANG không giảm tiền, chỉ thêm hàng tặng.
+  });
+  return Math.min(Math.round(giam), giaHang);
+}
+
+function capNhatTong() {
+  let tongHang = 0;
+  items.forEach(it => { tongHang += it.giaTien * it.sl; });
+  const ship = docTien(document.getElementById('phiShip'));
+  const nhap = docTien(document.getElementById('giaThuongLuong'));
+  // Giá đã chốt với khách (trước KM); để trống = giá niêm yết.
+  // Không tự kẹp về giá niêm yết: server sẽ báo lỗi nếu nhập cao hơn,
+  // còn ở đây phải hiện đúng con số nhân viên vừa gõ.
+  const giaHang = nhap > 0 ? nhap : tongHang;
+  const giam = tinhGiamGia(giaHang);
+  // Thuế VAT 8% tính trên tiền hàng sau giảm giá (không gồm phí ship), luôn làm tròn lên.
+  const apVat = document.getElementById('ApDungThueVat')?.checked === true;
+  const vat = apVat ? Math.ceil((Math.max(0, giaHang - giam) * 8) / 100 - 1e-6) : 0;
+  const tong = Math.max(0, giaHang - giam) + ship + vat;
+
+  const elTam = document.getElementById('tamTinh');
+  if (elTam) elTam.textContent = fmt(tongHang);
+
+  // Chênh lệch giữa giá niêm yết và giá đã chốt: dương = chiết khấu, âm = phụ thu.
+  const chenhLech = tongHang - giaHang;
+  const dongTl = document.getElementById('dongThuongLuong');
+  const nhanTl = document.getElementById('nhanThuongLuong');
+  const gtTl = document.getElementById('giamThuongLuong');
+  if (dongTl && nhanTl && gtTl) {
+    dongTl.hidden = chenhLech === 0;
+    if (chenhLech > 0) {
+      nhanTl.textContent = 'Chiết khấu thương lượng';
+      gtTl.textContent = '-' + fmt(chenhLech);
+    } else if (chenhLech < 0) {
+      nhanTl.textContent = 'Phụ thu';
+      gtTl.textContent = '+' + fmt(-chenhLech);
+    }
+  }
+
+  const elGiam = document.getElementById('giamGia');
+  if (elGiam) elGiam.textContent = giam > 0 ? '-' + fmt(giam) : fmt(0);
+  const elShip = document.getElementById('phiShipHien');
+  if (elShip) elShip.textContent = fmt(ship);
+  const dongVat = document.getElementById('dongVat');
+  const elVat = document.getElementById('tienVat');
+  if (dongVat && elVat) {
+    dongVat.hidden = !apVat;
+    elVat.textContent = fmt(vat);
+  }
+  const elTong = document.getElementById('tongThanhToan');
+  if (elTong) elTong.textContent = fmt(tong);
+}
+
 function render() {
   const tb = document.querySelector('#tblItems tbody');
   tb.innerHTML = '';
   if (items.length === 0) {
     tb.innerHTML = '<tr><td colspan="4" class="text-center text-muted py-4">Chưa có sản phẩm. Tìm và chọn sản phẩm ở ô phía trên.</td></tr>';
-    document.getElementById('tamTinh').textContent = fmt(0);
+    capNhatTong();
     return;
   }
   items.forEach((it, idx) => {
@@ -183,11 +400,12 @@ window.doiSl = (i, v, el) => {
   let n = parseInt(v) || 1;
   const toiDa = Math.max(1, it.soLuong || 1);
   const canhBao = document.getElementById('canhBaoSl');
+  const canhBaoText = document.getElementById('canhBaoSlText');
   if (n > toiDa) {
     n = toiDa;
     if (canhBao) {
       canhBao.hidden = false;
-      canhBao.textContent = `Sản phẩm ${it.maCodeSku} chỉ còn ${it.soLuong} trong kho, đã tự điều chỉnh về ${toiDa}.`;
+      if (canhBaoText) canhBaoText.textContent = `Sản phẩm ${it.maCodeSku} chỉ còn ${it.soLuong} trong kho, đã tự điều chỉnh về ${toiDa}.`;
     }
   } else if (n < 1) {
     n = 1;
@@ -204,6 +422,19 @@ window.xoaDong = i => {
   if (canhBao) canhBao.hidden = true;
   render();
 };
+// Phí ship, giá sau thương lượng -> cập nhật lại tổng ngay.
+['phiShip', 'giaThuongLuong'].forEach(id => {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.addEventListener('input', capNhatTong);
+  el.addEventListener('blur', () => {
+    const v = docTien(el);
+    if (el.value.trim() !== '' && v > 0) el.value = v.toLocaleString('vi-VN');
+    capNhatTong();
+  });
+});
+// Ô chọn VAT: bật/tắt thì cập nhật lại tổng và dòng thuế ngay.
+document.getElementById('ApDungThueVat')?.addEventListener('change', capNhatTong);
 // Nhận tại shop thì khách lấy hàng ở cửa hàng: ẩn ô địa chỉ giao, bỏ thuộc tính
 // required (ô đang ẩn mà còn required thì trình duyệt chặn submit và báo
 // "An invalid form control is not focusable") và xóa giá trị cũ để không gửi lên.
@@ -213,11 +444,16 @@ window.xoaDong = i => {
 (function () {
   const sel = document.getElementById('HinhThucNhanHang');
   const khoi = document.getElementById('khoiDiaChiGiao');
+  const khoiNv = document.getElementById('khoiNvGiao');
   if (!sel || !khoi) return;
   const inp = khoi.querySelector('input');
+  const selNv = khoiNv ? khoiNv.querySelector('select') : null;
   function apDung() {
     const taiShop = sel.value === 'TAI_SHOP';
     khoi.hidden = taiShop;
+    // Nhận tại shop không có vận đơn nên ẩn luôn ô chọn nhân viên giao.
+    if (khoiNv) khoiNv.hidden = taiShop;
+    if (selNv && taiShop) selNv.value = '';
     if (!inp) return;
     if (taiShop) {
       inp.value = '';

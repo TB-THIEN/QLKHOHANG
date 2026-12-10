@@ -17,6 +17,11 @@ public partial class VanDon
 
     public string? GhiChu { get; set; }
 
+    // Mốc thời gian giao hàng: lúc nhân viên bắt đầu giao và lúc giao xong.
+    public DateTime? NgayBatDauGiao { get; set; }
+
+    public DateTime? NgayGiaoThanhCong { get; set; }
+
     public DateTime NgayTao { get; set; }
 
     public DateTime NgayCapNhat { get; set; }

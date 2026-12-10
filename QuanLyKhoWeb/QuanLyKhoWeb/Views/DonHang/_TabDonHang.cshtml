@@ -1,0 +1,24 @@
+@model QuanLyKhoWeb.Models.ViewModels.DonHangIndexVm
+@{
+    var tab = Model.Tab;
+}
+<ul class="nav tab-donhang">
+    <li class="nav-item">
+        <a class="nav-link @(tab == QuanLyKhoWeb.Models.ViewModels.DonHangIndexVm.TabShop ? "active" : "")"
+           asp-action="Index" asp-route-tab="shop">
+            <i class="bi bi-shop"></i>Đơn tại shop
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link @(tab == QuanLyKhoWeb.Models.ViewModels.DonHangIndexVm.TabGiao ? "active" : "")"
+           asp-action="Index" asp-route-tab="giao">
+            <i class="bi bi-truck"></i>Đơn giao
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link @(tab == QuanLyKhoWeb.Models.ViewModels.DonHangIndexVm.TabNhanVienGiao ? "active" : "")"
+           asp-action="Index" asp-route-tab="nvgiao">
+            <i class="bi bi-person-badge"></i>Nhân viên giao
+        </a>
+    </li>
+</ul>
