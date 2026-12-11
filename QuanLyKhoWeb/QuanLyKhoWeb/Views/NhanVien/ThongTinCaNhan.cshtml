@@ -24,7 +24,6 @@
     <form asp-action="ThongTinCaNhan" method="post" enctype="multipart/form-data" class="form-block">
         @Html.AntiForgeryToken()
         <div asp-validation-summary="ModelOnly" class="alert alert-danger" style="display:@(ViewData.ModelState.IsValid ? "none" : "block")"></div>
-        <input type="hidden" asp-for="MaNguoiDung" />
 
         <h6 class="section-title"><i class="bi bi-shield-lock"></i>Tài khoản</h6>
         <div class="row g-3 mb-4">

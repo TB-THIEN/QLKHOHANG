@@ -105,7 +105,6 @@ namespace QuanLyKhoWeb.Models.ViewModels
 
     public class ThongTinCaNhanVm
     {
-        public int MaNguoiDung { get; set; }
         public string TenDangNhap { get; set; } = string.Empty;
         public string TenVaiTro { get; set; } = string.Empty;
         [Required(ErrorMessage = "Vui lòng nhập họ tên")]

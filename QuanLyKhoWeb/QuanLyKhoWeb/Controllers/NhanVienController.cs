@@ -430,7 +430,6 @@ namespace QuanLyKhoWeb.Controllers
             if (nv == null) return NotFound();
             return View(new ThongTinCaNhanVm
             {
-                MaNguoiDung = nv.MaNguoiDung,
                 TenDangNhap = nv.TenDangNhap,
                 TenVaiTro = nv.MaVaiTroNavigation.TenVaiTro,
                 HoTen = nv.HoTen,
@@ -449,6 +448,7 @@ namespace QuanLyKhoWeb.Controllers
         [HttpPost, ValidateAntiForgeryToken]
         public async Task<IActionResult> ThongTinCaNhan(ThongTinCaNhanVm vm)
         {
+            // Luôn lấy người đang đăng nhập từ claim; không nhận mã người dùng từ form.
             var maNd = int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
             var nv = await _context.NguoiDungs.FindAsync(maNd);
             if (nv == null) return NotFound();
