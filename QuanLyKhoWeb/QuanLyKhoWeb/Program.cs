@@ -44,11 +44,19 @@ builder.Services.AddControllersWithViews(options =>
         () => "Giá trị không hợp lệ.");
 });
 
-builder.Services.AddDbContext<DoAnQlkContext>(options =>
-    options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<AuditConnectionInterceptor>();
 
-builder.Services.AddScoped<QuanLyKhoWeb.Services.Interfaces.IDbConnectionFactory>(_ =>
-    new SqlConnectionFactory(builder.Configuration.GetConnectionString("DefaultConnection")!));
+// Mọi kết nối (EF) đều được gắn tên đăng nhập hiện tại vào SESSION_CONTEXT
+// để trigger audit ghi created_user/updated_user đúng người thao tác.
+builder.Services.AddDbContext<DoAnQlkContext>((sp, options) =>
+    options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection"))
+        .AddInterceptors(sp.GetRequiredService<AuditConnectionInterceptor>()));
+
+builder.Services.AddScoped<QuanLyKhoWeb.Services.Interfaces.IDbConnectionFactory>(sp =>
+    new SqlConnectionFactory(
+        builder.Configuration.GetConnectionString("DefaultConnection")!,
+        sp.GetRequiredService<IHttpContextAccessor>()));
 
 builder.Services.AddScoped<INguoiDungService, NguoiDungService>();
 builder.Services.AddScoped<IDonHangService, DonHangService>();
@@ -169,6 +177,13 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
 
 builder.Services.AddAuthorization(options =>
 {
+    // Mọi endpoint không ghi rõ [AllowAnonymous]/[Authorize] đều phải đăng nhập.
+    // Đây là lớp chặn thứ hai bên cạnh AuthorizeFilter toàn cục, để API JSON
+    // (fetch) cũng không thể truy cập khi thiếu cookie xác thực.
+    options.FallbackPolicy = new AuthorizationPolicyBuilder()
+        .RequireAuthenticatedUser()
+        .Build();
+
     // Mỗi nhóm trang một policy riêng, cùng gọi về Authorization/QuyenNguoiDung
     // để controller và view luôn khớp nhau.
     void ThemPolicy(string ten, Func<System.Security.Claims.ClaimsPrincipal, bool> kiemTra)

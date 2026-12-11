@@ -1011,6 +1011,18 @@ public partial class DoAnQlkContext : DbContext
         modelBuilder.HasSequence("seq_ma_code_don_hang");
         modelBuilder.HasSequence("seq_ma_code_van_don");
 
+        // DB có trigger audit cho mọi bảng (xem database/Do_An_Kho.sql mục 30).
+        // EF cần biết bảng có trigger để dùng OUTPUT ... INTO thay vì OUTPUT trực tiếp.
+        foreach (var entityType in modelBuilder.Model.GetEntityTypes())
+        {
+            var tenBang = entityType.GetTableName();
+            if (string.IsNullOrEmpty(tenBang) || entityType.ClrType == null)
+                continue;
+
+            modelBuilder.Entity(entityType.ClrType)
+                .ToTable(tenBang, tb => tb.HasTrigger($"trg_{tenBang}_audit"));
+        }
+
         OnModelCreatingPartial(modelBuilder);
     }
 

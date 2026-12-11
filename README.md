@@ -47,6 +47,21 @@ xác thực bằng cookie, phân quyền theo vai trò và gửi OTP qua SMTP đ
   chỉ nút xóa/thùng rác giữ màu đỏ; (3) các dòng cảnh báo nghiệp vụ ngắn dùng một màu đỏ.
   Dải thông báo đầu trang: thành công xanh dương, lỗi đỏ.
 
+## Cơ sở dữ liệu và nhật ký thao tác
+
+- 27 bảng dữ liệu **không đặt khóa ngoại** (FK) theo yêu cầu. Quan hệ giữa các bảng vẫn
+  được kiểm tra ở tầng nghiệp vụ/stored procedure trước khi ghi.
+- **Mọi bảng đều có 5 cột audit**: `deleted`, `created_date`, `created_user`,
+  `updated_date`, `updated_user`.
+- `created_user` / `updated_user` lưu **tên đăng nhập web** đang thao tác. Ứng dụng gắn
+  giá trị này vào `SESSION_CONTEXT(N'audit_user')` khi mở kết nối (cả EF Core và Dapper),
+  nên ghi qua EF, Dapper hay stored procedure đều đúng người. Khi chạy SQL tay không có
+  phiên đăng nhập, trigger dùng `SUSER_SNAME()` làm giá trị dự phòng.
+- Mỗi bảng có trigger `trg_<tên_bảng>_audit` tự điền ngày/người tạo và cập nhật.
+  `deleted` mặc định `0` và hiện là **cờ nhật ký**; hành vi xóa/hủy nghiệp vụ giữ nguyên.
+- Mọi controller/action (kể cả endpoint JSON như trợ lý AI) đều yêu cầu cookie đăng nhập;
+  mã người dùng luôn lấy từ claim `NameIdentifier`, không nhận `userId` do form/query gửi lên.
+
 ## Yêu cầu
 
 - .NET SDK 10.0

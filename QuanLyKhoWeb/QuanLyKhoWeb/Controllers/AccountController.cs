@@ -57,6 +57,8 @@ namespace QuanLyKhoWeb.Controllers
             {
                 new Claim(ClaimTypes.NameIdentifier, nd.MaNguoiDung.ToString()),
                 new Claim(ClaimTypes.Name, nd.HoTen),
+                // Tên đăng nhập dùng cho audit (created_user/updated_user).
+                new Claim("TenDangNhap", nd.TenDangNhap),
                 new Claim("VaiTro", nd.MaVaiTroNavigation.TenVaiTro),
                 new Claim("CoQuyenHuyDon", nd.MaVaiTroNavigation.CoQuyenHuyDon.ToString()),
                 new Claim("GiaoHang", nd.MaVaiTroNavigation.GiaoHang.ToString())
