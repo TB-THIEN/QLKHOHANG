@@ -921,8 +921,13 @@ BEGIN
         WHERE ct.ma_don_hang = @ma_don_hang
         GROUP BY ct.ma_sku;
 
-        -- Bước 3: xóa vận đơn (FK không cascade), rồi chi tiết (đơn đang CANCELLED nên
-        -- trigger xóa dòng không hoàn tồn), cuối cùng xóa đơn hàng.
+        -- Bước 3: DB không còn khóa ngoại nên dọn tường minh các dòng con
+        -- (trước đây CASCADE tự xóa) và gỡ tham chiếu của nhật ký tồn kho
+        -- (trước đây FK ON DELETE SET NULL tự làm).
+        UPDATE nhat_ky_ton_kho SET ma_don_hang = NULL WHERE ma_don_hang = @ma_don_hang;
+        DELETE FROM don_hang_khuyen_mai WHERE ma_don_hang = @ma_don_hang;
+        DELETE FROM phan_bo_xuat_kho_theo_ke WHERE ma_don_hang = @ma_don_hang;
+        DELETE FROM phan_bo_xuat_kho_theo_khu WHERE ma_don_hang = @ma_don_hang;
         DELETE FROM van_don WHERE ma_don_hang = @ma_don_hang;
         DELETE FROM chi_tiet_don_hang WHERE ma_don_hang = @ma_don_hang;
         DELETE FROM don_hang WHERE ma_don_hang = @ma_don_hang;
@@ -2872,4 +2877,152 @@ IF NOT EXISTS (SELECT 1 FROM cau_hinh_cua_hang WHERE ma_cau_hinh = 1)
     VALUES (1, N'Cửa hàng Sổ Kho', N'123 Đường Nguyễn Văn Cừ - TP. Hồ Chí Minh',
             '0900000000', 'lienhe@sokho.vn', N'Nguyễn Văn A',
             N'Cảm ơn quý khách đã mua hàng. Vui lòng giữ hóa đơn để đối chiếu khi cần.');
+GO
+
+-- ============================================================
+-- 30. CHUẨN HÓA THEO YÊU CẦU MỚI
+--   - Bỏ toàn bộ khóa ngoại giữa các bảng dữ liệu (không cần FK).
+--   - Mọi bảng đều có 5 cột audit: deleted, created_date, created_user,
+--     updated_date, updated_user.
+--   - Trigger audit tự điền ngày/người thao tác. Người thao tác lấy từ
+--     SESSION_CONTEXT(N'audit_user') do ứng dụng gắn khi mở kết nối;
+--     nếu chạy SQL tay (không có session context) thì lấy SUSER_SNAME().
+-- ============================================================
+USE DO_AN_QLK;
+GO
+
+-- 30.1 Bỏ toàn bộ khóa ngoại hiện có.
+IF OBJECT_ID(N'tempdb..#fk_can_bo') IS NOT NULL DROP TABLE #fk_can_bo;
+SELECT fk.name AS ten_fk, OBJECT_NAME(fk.parent_object_id) AS ten_bang
+INTO #fk_can_bo
+FROM sys.foreign_keys fk
+WHERE fk.is_ms_shipped = 0;
+
+DECLARE @fk SYSNAME, @bang_fk SYSNAME, @sql_bo_fk NVARCHAR(MAX);
+DECLARE cur_fk CURSOR LOCAL FAST_FORWARD FOR SELECT ten_fk, ten_bang FROM #fk_can_bo;
+OPEN cur_fk;
+FETCH NEXT FROM cur_fk INTO @fk, @bang_fk;
+WHILE @@FETCH_STATUS = 0
+BEGIN
+    SET @sql_bo_fk = N'ALTER TABLE ' + QUOTENAME(@bang_fk)
+        + N' DROP CONSTRAINT ' + QUOTENAME(@fk) + N';';
+    EXEC sys.sp_executesql @sql_bo_fk;
+    FETCH NEXT FROM cur_fk INTO @fk, @bang_fk;
+END
+CLOSE cur_fk;
+DEALLOCATE cur_fk;
+DROP TABLE #fk_can_bo;
+GO
+
+-- 30.2 Thêm 5 cột audit cho mọi bảng (idempotent).
+DECLARE @bang SYSNAME, @sql_cot NVARCHAR(MAX);
+DECLARE cur_bang CURSOR LOCAL FAST_FORWARD FOR
+    SELECT name FROM sys.tables WHERE is_ms_shipped = 0 ORDER BY name;
+OPEN cur_bang;
+FETCH NEXT FROM cur_bang INTO @bang;
+WHILE @@FETCH_STATUS = 0
+BEGIN
+    IF COL_LENGTH(@bang, 'deleted') IS NULL
+    BEGIN
+        SET @sql_cot = N'ALTER TABLE ' + QUOTENAME(@bang)
+            + N' ADD [deleted] BIT NOT NULL CONSTRAINT '
+            + QUOTENAME(N'DF_audit_' + @bang + N'_deleted') + N' DEFAULT(0);';
+        EXEC sys.sp_executesql @sql_cot;
+    END
+
+    IF COL_LENGTH(@bang, 'created_date') IS NULL
+    BEGIN
+        SET @sql_cot = N'ALTER TABLE ' + QUOTENAME(@bang)
+            + N' ADD [created_date] DATETIME2(0) NOT NULL CONSTRAINT '
+            + QUOTENAME(N'DF_audit_' + @bang + N'_created_date') + N' DEFAULT(SYSDATETIME());';
+        EXEC sys.sp_executesql @sql_cot;
+    END
+
+    IF COL_LENGTH(@bang, 'created_user') IS NULL
+    BEGIN
+        SET @sql_cot = N'ALTER TABLE ' + QUOTENAME(@bang)
+            + N' ADD [created_user] NVARCHAR(100) NULL;';
+        EXEC sys.sp_executesql @sql_cot;
+    END
+
+    IF COL_LENGTH(@bang, 'updated_date') IS NULL
+    BEGIN
+        SET @sql_cot = N'ALTER TABLE ' + QUOTENAME(@bang)
+            + N' ADD [updated_date] DATETIME2(0) NULL;';
+        EXEC sys.sp_executesql @sql_cot;
+    END
+
+    IF COL_LENGTH(@bang, 'updated_user') IS NULL
+    BEGIN
+        SET @sql_cot = N'ALTER TABLE ' + QUOTENAME(@bang)
+            + N' ADD [updated_user] NVARCHAR(100) NULL;';
+        EXEC sys.sp_executesql @sql_cot;
+    END
+
+    FETCH NEXT FROM cur_bang INTO @bang;
+END
+CLOSE cur_bang;
+DEALLOCATE cur_bang;
+GO
+
+-- 30.3 Trigger audit cho mọi bảng.
+DECLARE @bang SYSNAME, @cot_pk NVARCHAR(MAX), @ten_trigger SYSNAME, @sql_trigger NVARCHAR(MAX);
+DECLARE cur_bang CURSOR LOCAL FAST_FORWARD FOR
+    SELECT name FROM sys.tables WHERE is_ms_shipped = 0 ORDER BY name;
+OPEN cur_bang;
+FETCH NEXT FROM cur_bang INTO @bang;
+WHILE @@FETCH_STATUS = 0
+BEGIN
+    SELECT @cot_pk = STRING_AGG(
+               N't.' + QUOTENAME(c.name) + N' = i.' + QUOTENAME(c.name), N' AND ')
+    FROM sys.indexes ix
+    INNER JOIN sys.index_columns ic
+        ON ic.object_id = ix.object_id AND ic.index_id = ix.index_id
+    INNER JOIN sys.columns c
+        ON c.object_id = ic.object_id AND c.column_id = ic.column_id
+    WHERE ix.object_id = OBJECT_ID(@bang) AND ix.is_primary_key = 1;
+
+    IF @cot_pk IS NOT NULL
+    BEGIN
+        SET @ten_trigger = N'trg_' + @bang + N'_audit';
+        SET @sql_trigger = N'
+CREATE OR ALTER TRIGGER ' + QUOTENAME(@ten_trigger) + N' ON ' + QUOTENAME(@bang) + N'
+AFTER INSERT, UPDATE
+AS
+BEGIN
+    SET NOCOUNT ON;
+    IF TRIGGER_NESTLEVEL(OBJECT_ID(N''' + @ten_trigger + N''')) > 1 RETURN;
+
+    DECLARE @nguoi NVARCHAR(100) = COALESCE(
+        CONVERT(NVARCHAR(100), SESSION_CONTEXT(N''audit_user'')),
+        CONVERT(NVARCHAR(100), SUSER_SNAME()));
+
+    IF EXISTS (SELECT 1 FROM inserted) AND NOT EXISTS (SELECT 1 FROM deleted)
+    BEGIN
+        UPDATE t
+        SET t.[created_date] = ISNULL(t.[created_date], SYSDATETIME()),
+            t.[created_user] = ISNULL(t.[created_user], @nguoi),
+            t.[updated_date] = SYSDATETIME(),
+            t.[updated_user] = ISNULL(t.[updated_user], ISNULL(t.[created_user], @nguoi))
+        FROM ' + QUOTENAME(@bang) + N' t
+        INNER JOIN inserted i ON ' + @cot_pk + N';
+    END
+    ELSE
+    BEGIN
+        UPDATE t
+        SET t.[updated_date] = SYSDATETIME(),
+            t.[updated_user] = CASE WHEN UPDATE([updated_user])
+                                    THEN t.[updated_user]
+                                    ELSE @nguoi END
+        FROM ' + QUOTENAME(@bang) + N' t
+        INNER JOIN inserted i ON ' + @cot_pk + N';
+    END
+END;';
+        EXEC sys.sp_executesql @sql_trigger;
+    END
+
+    FETCH NEXT FROM cur_bang INTO @bang;
+END
+CLOSE cur_bang;
+DEALLOCATE cur_bang;
 GO

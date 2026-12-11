@@ -615,7 +615,8 @@ namespace QuanLyKhoWeb.Controllers
             return RedirectToAction(nameof(ChiTietPhieu), new { id });
         }
 
-        // Xóa vật lý phiếu chưa hoàn tất (dòng chi tiết tự xóa theo CASCADE)
+        // Xóa vật lý phiếu chưa hoàn tất. DB không còn khóa ngoại nên phải xóa
+        // dòng chi tiết tường minh và gỡ tham chiếu của nhật ký tồn kho.
         [HttpPost, Authorize(Policy = "DuocNhapKho"), ValidateAntiForgeryToken]
         public async Task<IActionResult> XoaPhieu(int id)
         {
@@ -626,6 +627,19 @@ namespace QuanLyKhoWeb.Controllers
                 TempData["Loi"] = "Phiếu đã hoàn tất, không thể xóa để giữ lịch sử tồn kho.";
                 return RedirectToAction(nameof(ChiTietPhieu), new { id });
             }
+
+            var chiTiet = await _context.ChiTietPhieuNhapKhos
+                .Where(c => c.MaPhieuNhap == id)
+                .ToListAsync();
+            _context.ChiTietPhieuNhapKhos.RemoveRange(chiTiet);
+
+            // Nhật ký tồn kho của phiếu (nếu có) giữ lại nhưng bỏ tham chiếu.
+            var nhatKy = await _context.NhatKyTonKhos
+                .Where(n => n.MaPhieuNhap == id)
+                .ToListAsync();
+            foreach (var nk in nhatKy)
+                nk.MaPhieuNhap = null;
+
             _context.PhieuNhapKhos.Remove(p);
             await _context.SaveChangesAsync();
             TempData["ThongBao"] = $"Đã xóa phiếu {p.MaCodePhieuNhap}.";
