@@ -611,11 +611,18 @@ namespace QuanLyKhoWeb.Controllers
                 TempData["Loi"] = $"Không thể xóa {s.MaCodeSku} vì đang có phân bổ xuất kho. Hãy xử lý/hủy đơn trước.";
                 return RedirectToAction(nameof(Details), new { id });
             }
+            // Sản phẩm đang là hàng tặng của chương trình khuyến mãi thì chặn
+            // (trước đây khóa ngoại NO ACTION báo lỗi, nay phải kiểm tra tay).
+            if (await _context.KhuyenMais.AnyAsync(k => k.MaSkuTang == id))
+            {
+                TempData["Loi"] = $"Không thể xóa {s.MaCodeSku} vì đang là hàng tặng của chương trình khuyến mãi.";
+                return RedirectToAction(nameof(Details), new { id });
+            }
 
             var mau = s.MaMauSanPhamNavigation;
             var maCode = s.MaCodeSku;
-            // Ảnh của sản phẩm: dòng trong hinh_anh_san_pham (xóa theo khóa ngoại cascade)
-            // + cột ảnh đại diện cũ. Gom lại để dọn file sau khi DB lưu thành công.
+            // Ảnh của sản phẩm: dòng trong hinh_anh_san_pham + cột ảnh đại diện cũ.
+            // Gom lại để dọn file sau khi DB lưu thành công.
             var dsAnhCanXoa = mau == null ? new List<string>() : await LayDanhSachAnhAsync(mau.MaMauSanPham);
             if (!string.IsNullOrEmpty(mau?.DuongDanHinhAnh)) dsAnhCanXoa.Add(mau.DuongDanHinhAnh);
             await using var tx = await _context.Database.BeginTransactionAsync();
@@ -624,14 +631,20 @@ namespace QuanLyKhoWeb.Controllers
                 // 1. Xóa dòng phiếu nhập (trigger tự tính lại tổng phiếu)
                 _context.ChiTietPhieuNhapKhos.RemoveRange(_context.ChiTietPhieuNhapKhos.Where(c => c.MaSku == id));
 
-                // 2. Xóa nhật ký tồn kho (FK NO_ACTION); vị trí kệ/khu tự xóa theo
-                // khóa ngoại ON DELETE CASCADE của san_pham_sku.
+                // 2. Xóa nhật ký tồn kho và vị trí kệ/khu của SKU. DB không còn khóa
+                // ngoại nên phải xóa tường minh, tránh dòng mồ côi.
                 _context.NhatKyTonKhos.RemoveRange(_context.NhatKyTonKhos.Where(n => n.MaSku == id));
+                _context.TonKhoKeHangs.RemoveRange(_context.TonKhoKeHangs.Where(t => t.MaSku == id));
+                _context.TonKhoKhus.RemoveRange(_context.TonKhoKhus.Where(t => t.MaSku == id));
 
-                // 3. Xóa SKU + dọn mẫu SP nếu hết SKU dùng
+                // 3. Xóa SKU + dọn mẫu SP nếu hết SKU dùng (kèm ảnh của mẫu)
                 _context.SanPhamSkus.Remove(s);
                 if (mau != null && !await _context.SanPhamSkus.AnyAsync(x => x.MaSku != id && x.MaMauSanPham == mau.MaMauSanPham))
+                {
+                    _context.HinhAnhSanPhams.RemoveRange(
+                        _context.HinhAnhSanPhams.Where(h => h.MaMauSanPham == mau.MaMauSanPham));
                     _context.MauSanPhams.Remove(mau);
+                }
 
                 await _context.SaveChangesAsync();
                 await tx.CommitAsync();

@@ -415,6 +415,14 @@ namespace QuanLyKhoWeb.Controllers
 
             try
             {
+                // DB không còn khóa ngoại: gỡ tham chiếu kệ khỏi nhật ký tồn kho
+                // (trước đây FK ON DELETE SET NULL làm việc này tự động).
+                var nhatKy = await _context.NhatKyTonKhos
+                    .Where(n => n.MaKeHang == maKeHang)
+                    .ToListAsync();
+                foreach (var nk in nhatKy)
+                    nk.MaKeHang = null;
+
                 _context.KeHangs.Remove(ke);
                 await _context.SaveChangesAsync();
                 TempData["ThongBao"] = $"Đã xóa {ke.TenKeHang}.";
@@ -476,6 +484,18 @@ namespace QuanLyKhoWeb.Controllers
             await using var tx = await _context.Database.BeginTransactionAsync();
             try
             {
+                // DB không còn khóa ngoại: gỡ tham chiếu kệ khỏi nhật ký tồn kho
+                // rồi xóa tường minh các kệ trống trước khi xóa khu.
+                if (maKesKhu.Count > 0)
+                {
+                    var nhatKy = await _context.NhatKyTonKhos
+                        .Where(n => n.MaKeHang != null && maKesKhu.Contains(n.MaKeHang.Value))
+                        .ToListAsync();
+                    foreach (var nk in nhatKy)
+                        nk.MaKeHang = null;
+                }
+
+                _context.KeHangs.RemoveRange(khu.KeHangs);
                 _context.KhuVucKhos.Remove(khu);
                 await _context.SaveChangesAsync();
                 await tx.CommitAsync();

@@ -185,9 +185,10 @@ namespace QuanLyKhoWeb.Controllers
                 .Include(k => k.DonHangs)
                 .FirstOrDefaultAsync(k => k.MaKhuyenMai == id);
             if (km == null) return NotFound();
-            if (km.DonHangs.Any())
+            if (km.DonHangs.Any()
+                || await _context.DonHangKhuyenMais.AnyAsync(d => d.MaKhuyenMai == id))
             {
-                TempData["Loi"] = $"Không thể xóa {km.MaCodeKhuyenMai} vì đã có {km.DonHangs.Count} đơn hàng dùng mã này.";
+                TempData["Loi"] = $"Không thể xóa {km.MaCodeKhuyenMai} vì đã có đơn hàng dùng mã này.";
                 return RedirectToAction(nameof(Details), new { id });
             }
             _context.KhuyenMais.Remove(km);
