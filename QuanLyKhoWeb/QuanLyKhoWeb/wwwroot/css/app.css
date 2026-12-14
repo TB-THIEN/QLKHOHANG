@@ -1246,6 +1246,29 @@ body.dang-xem-anh { overflow: hidden; }
 .confirm-record .confirm-record__name { font-weight: 600; color: var(--kho-ink); line-height: 1.3; }
 .confirm-record .confirm-record__meta { font-size: 11.5px; color: var(--kho-ink-3); }
 
+/* Chọn nhanh loại khuyến mãi trong hộp thoại */
+.promo-choice {
+  display: flex; align-items: center; gap: 12px;
+  padding: 12px 14px; border: 1px solid var(--kho-line);
+  border-radius: var(--radius-sm); background: var(--kho-surface-2);
+  color: var(--kho-ink); text-decoration: none;
+  transition: border-color .14s var(--ease), background .14s var(--ease), box-shadow .14s;
+}
+.promo-choice + .promo-choice { margin-top: 10px; }
+.promo-choice:hover, .promo-choice:focus-visible {
+  border-color: var(--kho-primary); background: var(--kho-primary-soft);
+  color: var(--kho-ink); box-shadow: var(--kho-focus);
+}
+.promo-choice__icon {
+  flex-shrink: 0; width: 38px; height: 38px; border-radius: 10px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--kho-primary-soft); color: var(--kho-primary); font-size: 17px;
+}
+.promo-choice__body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.promo-choice__title { font-family: var(--font-display); font-weight: 600; font-size: 14px; }
+.promo-choice__desc { font-size: 11.5px; color: var(--kho-ink-3); line-height: 1.45; }
+.promo-choice > .bi-chevron-right { color: var(--kho-ink-3); font-size: 13px; }
+
 /* ==========================================================================
    Linh tinh
    ========================================================================== */

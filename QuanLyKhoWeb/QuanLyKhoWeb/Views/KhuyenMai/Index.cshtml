@@ -12,7 +12,7 @@
         <h1 class="app-page-title"><i class="bi bi-ticket-perforated"></i>Khuyến mãi</h1>
         <p class="page-subtitle">Mã giảm theo phần trăm, số tiền cố định hoặc mua X tặng Y, kèm giới hạn lượt dùng và thời gian hiệu lực.</p>
     </div>
-    @if (duocTao) { <a asp-action="Create" class="btn btn-primary"><i class="bi bi-plus-lg"></i>Tạo mã khuyến mãi</a> }
+    @if (duocTao) { <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#modalChonLoaiKm"><i class="bi bi-plus-lg"></i>Tạo mã khuyến mãi</button> }
 </div>
 
 <div class="app-card mb-3">
@@ -90,7 +90,7 @@
                         <i class="bi bi-ticket-perforated"></i>
                         <div>Chưa có mã khuyến mãi nào</div>
                         <p class="page-subtitle mx-auto" style="max-width:42ch">Tạo mã đầu tiên để áp dụng giảm giá cho đơn hàng.</p>
-                        @if (duocTao) { <a asp-action="Create" class="btn btn-primary">Tạo mã khuyến mãi</a> }
+                        @if (duocTao) { <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#modalChonLoaiKm">Tạo mã khuyến mãi</button> }
                     </div>
                 </td></tr>
             }
@@ -139,4 +139,41 @@
         </div></div>
     </div>
     }
+}
+
+@if (duocTao)
+{
+<!-- Cửa sổ chọn loại khuyến mãi trước khi vào trang tạo mã -->
+<div class="modal fade" id="modalChonLoaiKm" tabindex="-1" aria-labelledby="chonLoaiKmTieuDe" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h6 class="modal-title" id="chonLoaiKmTieuDe"><i class="bi bi-ticket-perforated"></i>Chọn loại khuyến mãi</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+            </div>
+            <div class="modal-body">
+                <p class="mb-3">Bạn muốn tạo loại khuyến mãi nào?</p>
+                <a asp-action="CreateGiamGia" class="promo-choice">
+                    <span class="promo-choice__icon"><i class="bi bi-percent"></i></span>
+                    <span class="promo-choice__body">
+                        <span class="promo-choice__title">Mã giảm giá</span>
+                        <span class="promo-choice__desc">Giảm theo phần trăm hoặc số tiền cố định cho đơn hàng.</span>
+                    </span>
+                    <i class="bi bi-chevron-right"></i>
+                </a>
+                <a asp-action="CreateTangHang" class="promo-choice">
+                    <span class="promo-choice__icon"><i class="bi bi-gift"></i></span>
+                    <span class="promo-choice__body">
+                        <span class="promo-choice__title">Mua X tặng Y</span>
+                        <span class="promo-choice__desc">Mua đủ số lượng, hệ thống tự tặng thêm sản phẩm.</span>
+                    </span>
+                    <i class="bi bi-chevron-right"></i>
+                </a>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Hủy</button>
+            </div>
+        </div>
+    </div>
+</div>
 }

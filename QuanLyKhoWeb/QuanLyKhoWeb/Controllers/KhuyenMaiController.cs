@@ -46,32 +46,58 @@ namespace QuanLyKhoWeb.Controllers
 
         // Tạo/sửa/bật-tắt/xóa mã: Quản lý + NV kho + NV bán hàng (chặn NV giao hàng).
         // Xem danh sách/chi tiết thì mọi tài khoản đăng nhập đều được.
+        // Trang tạo được tách theo loại: mã giảm giá và mua X tặng Y.
         [HttpGet, Authorize(Policy = "SuaKhuyenMai")]
-        public async Task<IActionResult> Create()
+        public IActionResult Create() => RedirectToAction(nameof(CreateGiamGia));
+
+        [HttpGet, Authorize(Policy = "SuaKhuyenMai")]
+        public async Task<IActionResult> CreateGiamGia()
         {
             // Mã tự sinh, chỉ hiển thị trước để biết (không nhập tay)
             ViewBag.MaTuSinh = await SinhMaKeTiep();
-            await NapSkuTangAsync();
-            return View(new KhuyenMaiCreateVm());
+            return View(new KhuyenMaiCreateVm { LoaiGiamGia = "PERCENT" });
         }
 
         [HttpPost, Authorize(Policy = "SuaKhuyenMai"), ValidateAntiForgeryToken]
-        public async Task<IActionResult> Create(KhuyenMaiCreateVm vm)
+        public async Task<IActionResult> CreateGiamGia(KhuyenMaiCreateVm vm)
         {
             // Mã KM do server tự sinh, bỏ qua mọi giá trị gửi lên từ form
             vm.MaCodeKhuyenMai = await SinhMaKeTiep();
+            // Trang này chỉ tạo mã giảm giá: chỉ nhận phần trăm hoặc số tiền.
+            if (vm.LoaiGiamGia != "PERCENT" && vm.LoaiGiamGia != "FIXED_AMOUNT")
+                vm.LoaiGiamGia = "PERCENT";
+            KiemTraNgay(vm);
             KiemTraGiaTriGiam(vm, null);
-            QuanLyKhoWeb.Services.KiemTraDauVao.BaoLoiSoNguyen(ModelState, nameof(vm.SoLanSuDungToiDa),
-                "Giới hạn sử dụng phải là số nguyên lớn hơn 0 (không nhập chữ hay số thập phân).",
-                nameof(vm.SoLanSuDungToiDa));
-            QuanLyKhoWeb.Services.KiemTraDauVao.BaoLoiSoNguyen(ModelState, nameof(vm.GiaTriGiam),
-                "Giá trị giảm phải là số (không nhập chữ).",
-                nameof(vm.GiaTriGiam));
-            QuanLyKhoWeb.Services.KiemTraDauVao.BaoLoiSoNguyen(ModelState, nameof(vm.GiaTriDonToiThieu),
-                "Giá trị đơn tối thiểu phải là số (không nhập chữ).",
-                nameof(vm.GiaTriDonToiThieu));
-            if (vm.NgayKetThuc <= vm.NgayBatDau)
-                ModelState.AddModelError(nameof(vm.NgayKetThuc), "Ngày kết thúc phải sau ngày bắt đầu (bắt buộc nhập).");
+            KiemTraSoNguyen(vm);
+            if (!ModelState.IsValid)
+            {
+                ViewBag.MaTuSinh = vm.MaCodeKhuyenMai;
+                return View(vm);
+            }
+
+            await TaoKhuyenMaiAsync(vm);
+            TempData["ThongBao"] = $"Đã tạo mã {vm.MaCodeKhuyenMai}.";
+            return RedirectToAction(nameof(Index));
+        }
+
+        [HttpGet, Authorize(Policy = "SuaKhuyenMai")]
+        public async Task<IActionResult> CreateTangHang()
+        {
+            ViewBag.MaTuSinh = await SinhMaKeTiep();
+            await NapSkuTangAsync();
+            return View(new KhuyenMaiCreateVm { LoaiGiamGia = "TANG_HANG" });
+        }
+
+        [HttpPost, Authorize(Policy = "SuaKhuyenMai"), ValidateAntiForgeryToken]
+        public async Task<IActionResult> CreateTangHang(KhuyenMaiCreateVm vm)
+        {
+            vm.MaCodeKhuyenMai = await SinhMaKeTiep();
+            // Trang này chỉ tạo mua X tặng Y, không dùng giá trị giảm tiền.
+            vm.LoaiGiamGia = "TANG_HANG";
+            vm.GiaTriGiam = null;
+            KiemTraNgay(vm);
+            KiemTraGiaTriGiam(vm, null);
+            KiemTraSoNguyen(vm);
             if (!ModelState.IsValid)
             {
                 ViewBag.MaTuSinh = vm.MaCodeKhuyenMai;
@@ -79,25 +105,7 @@ namespace QuanLyKhoWeb.Controllers
                 return View(vm);
             }
 
-            _context.KhuyenMais.Add(new KhuyenMai
-            {
-                MaCodeKhuyenMai = vm.MaCodeKhuyenMai.Trim(),
-                TenKhuyenMai = vm.TenKhuyenMai.Trim(),
-                LoaiGiamGia = vm.LoaiGiamGia,
-                // TANG_HANG không giảm tiền, chỉ tặng hàng.
-                GiaTriGiam = vm.LoaiGiamGia == "TANG_HANG" ? 0 : vm.GiaTriGiam!.Value,
-                GiaTriDonToiThieu = vm.GiaTriDonToiThieu,
-                SoLanSuDungToiDa = vm.SoLanSuDungToiDa, // nhập số lần, bỏ checkbox/mỗi khách 1 lần
-                SoLanDaDung = 0,
-                NgayBatDau = vm.NgayBatDau,
-                NgayKetThuc = vm.NgayKetThuc,
-                TrangThaiHoatDong = true,
-                NgayTao = DateTime.Now,
-                SoLuongMua = vm.LoaiGiamGia == "TANG_HANG" ? vm.SoLuongMua : null,
-                SoLuongTang = vm.LoaiGiamGia == "TANG_HANG" ? vm.SoLuongTang : null,
-                MaSkuTang = vm.LoaiGiamGia == "TANG_HANG" ? vm.MaSkuTang : null
-            });
-            await _context.SaveChangesAsync();
+            await TaoKhuyenMaiAsync(vm);
             TempData["ThongBao"] = $"Đã tạo mã {vm.MaCodeKhuyenMai}.";
             return RedirectToAction(nameof(Index));
         }
@@ -195,6 +203,51 @@ namespace QuanLyKhoWeb.Controllers
             await _context.SaveChangesAsync();
             TempData["ThongBao"] = $"Đã xóa mã {km.MaCodeKhuyenMai}.";
             return RedirectToAction(nameof(Index));
+        }
+
+        // Ghi mã mới vào DB, dùng chung cho 2 trang tạo (giảm giá / mua X tặng Y).
+        private async Task TaoKhuyenMaiAsync(KhuyenMaiCreateVm vm)
+        {
+            _context.KhuyenMais.Add(new KhuyenMai
+            {
+                MaCodeKhuyenMai = vm.MaCodeKhuyenMai.Trim(),
+                TenKhuyenMai = vm.TenKhuyenMai.Trim(),
+                LoaiGiamGia = vm.LoaiGiamGia,
+                // TANG_HANG không giảm tiền, chỉ tặng hàng.
+                GiaTriGiam = vm.LoaiGiamGia == "TANG_HANG" ? 0 : vm.GiaTriGiam!.Value,
+                GiaTriDonToiThieu = vm.GiaTriDonToiThieu,
+                SoLanSuDungToiDa = vm.SoLanSuDungToiDa, // nhập số lần, bỏ checkbox/mỗi khách 1 lần
+                SoLanDaDung = 0,
+                NgayBatDau = vm.NgayBatDau,
+                NgayKetThuc = vm.NgayKetThuc,
+                TrangThaiHoatDong = true,
+                NgayTao = DateTime.Now,
+                SoLuongMua = vm.LoaiGiamGia == "TANG_HANG" ? vm.SoLuongMua : null,
+                SoLuongTang = vm.LoaiGiamGia == "TANG_HANG" ? vm.SoLuongTang : null,
+                MaSkuTang = vm.LoaiGiamGia == "TANG_HANG" ? vm.MaSkuTang : null
+            });
+            await _context.SaveChangesAsync();
+        }
+
+        // Ngày kết thúc phải sau ngày bắt đầu, dùng chung cho tạo mới và sửa.
+        private void KiemTraNgay(KhuyenMaiCreateVm vm)
+        {
+            if (vm.NgayKetThuc <= vm.NgayBatDau)
+                ModelState.AddModelError(nameof(vm.NgayKetThuc), "Ngày kết thúc phải sau ngày bắt đầu (bắt buộc nhập).");
+        }
+
+        // Gom lỗi nhập chữ/số thập phân ở các ô số nguyên thành thông báo tiếng Việt.
+        private void KiemTraSoNguyen(KhuyenMaiCreateVm vm)
+        {
+            QuanLyKhoWeb.Services.KiemTraDauVao.BaoLoiSoNguyen(ModelState, nameof(vm.SoLanSuDungToiDa),
+                "Giới hạn sử dụng phải là số nguyên lớn hơn 0 (không nhập chữ hay số thập phân).",
+                nameof(vm.SoLanSuDungToiDa));
+            QuanLyKhoWeb.Services.KiemTraDauVao.BaoLoiSoNguyen(ModelState, nameof(vm.GiaTriGiam),
+                "Giá trị giảm phải là số (không nhập chữ).",
+                nameof(vm.GiaTriGiam));
+            QuanLyKhoWeb.Services.KiemTraDauVao.BaoLoiSoNguyen(ModelState, nameof(vm.GiaTriDonToiThieu),
+                "Giá trị đơn tối thiểu phải là số (không nhập chữ).",
+                nameof(vm.GiaTriDonToiThieu));
         }
 
         // Mã KM tự sinh dạng KM-001, KM-002... (tăng đến khi hết trùng)
