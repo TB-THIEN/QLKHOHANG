@@ -147,9 +147,10 @@ Mã liên quan: `Services/Ai/`, `Controllers/TroLyController.cs`, `Views/Shared/
 
 ## Tài khoản mặc định
 
-Script seed tạo tài khoản `admin` với mật khẩu mặc định `Admin@123` và cờ
-`phai_doi_mat_khau = 1` (bắt buộc đổi ở lần đăng nhập đầu). **Hãy đổi mật khẩu ngay
-sau khi triển khai**, hoặc xoá phần seed tài khoản trong script trước khi dùng thật.
+Script seed tạo tài khoản `admin` và `admin2` (đều vai trò Quản lý) với mật khẩu
+mặc định `Admin@123` và cờ `phai_doi_mat_khau = 1` (bắt buộc đổi ở lần đăng nhập
+đầu). **Hãy đổi mật khẩu ngay sau khi triển khai**, hoặc xoá phần seed tài khoản
+trong script trước khi dùng thật.
 
 ## Bảo mật
 
