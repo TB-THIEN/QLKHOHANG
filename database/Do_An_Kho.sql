@@ -11,7 +11,7 @@ GO
 USE DO_AN_QLK;
 GO
 
--- Index lọc + cột PERSISTED bắt buộc 2 SET này bật.
+
 SET ANSI_NULLS ON;
 GO
 SET QUOTED_IDENTIFIER ON;
@@ -25,7 +25,7 @@ CREATE TABLE danh_muc (
 );
 GO
 
--- Dữ liệu chuẩn: các nhóm hàng + 1 nhóm mặc định.
+
 INSERT INTO danh_muc (ma_code_danh_muc, ten_danh_muc) VALUES
     ('HOU', N'Đồ dùng gia dụng'),
     ('ELE', N'Điện máy'),
@@ -47,8 +47,7 @@ CREATE TABLE mau_san_pham (
     chat_lieu NVARCHAR(100),                               -- Chất liệu (nhập tay, vd: Gỗ, Inox, Vải)
     mau_sac NVARCHAR(100),                                 -- Màu sắc (nhập tay, vd: Trắng, Đen, Nâu)
     nhan_hieu NVARCHAR(100),                               -- Nhãn hiệu (nhập tay)
-    loai_san_pham NVARCHAR(100),                           -- Loại sản phẩm (nhập tay)
-    CONSTRAINT FK_mausp_danhmuc FOREIGN KEY (ma_danh_muc) REFERENCES danh_muc(ma_danh_muc)
+    loai_san_pham NVARCHAR(100)                           -- Loại sản phẩm (nhập tay)
 );
 GO
 
@@ -59,9 +58,7 @@ CREATE TABLE hinh_anh_san_pham (
     ma_hinh_anh INT IDENTITY(1,1) PRIMARY KEY,             -- Mã ảnh (khóa chính)
     ma_mau_san_pham INT NOT NULL,                          -- Thuộc sản phẩm gốc nào
     duong_dan VARCHAR(255) NOT NULL,                       -- Đường dẫn ảnh trong wwwroot
-    thu_tu INT NOT NULL DEFAULT 0,                         -- Thứ tự hiển thị, 0 = ảnh đại diện
-    CONSTRAINT FK_hinhanh_mausp FOREIGN KEY (ma_mau_san_pham)
-        REFERENCES mau_san_pham(ma_mau_san_pham) ON DELETE CASCADE
+    thu_tu INT NOT NULL DEFAULT 0                          -- Thứ tự hiển thị, 0 = ảnh đại diện
 );
 GO
 CREATE INDEX IX_hinhanh_mausp ON hinh_anh_san_pham(ma_mau_san_pham, thu_tu);
@@ -91,8 +88,7 @@ CREATE TABLE san_pham_sku (
     CONSTRAINT CK_sku_gia CHECK (gia_tien >= 0),
     CONSTRAINT CK_sku_giavon CHECK (gia_von >= 0),
     trang_thai_vong_doi VARCHAR(20) DEFAULT 'READY'
-        CHECK (trang_thai_vong_doi IN ('READY', 'DISPLAY', 'SOLD', 'DISPOSED')), -- Trạng thái vòng đời sản phẩm
-    CONSTRAINT FK_sku_mausp FOREIGN KEY (ma_mau_san_pham) REFERENCES mau_san_pham(ma_mau_san_pham)
+        CHECK (trang_thai_vong_doi IN ('READY', 'DISPLAY', 'SOLD', 'DISPOSED')) -- Trạng thái vòng đời sản phẩm
 );
 GO
 
@@ -129,12 +125,11 @@ CREATE TABLE nguoi_dung (
     ten_dang_nhap VARCHAR(50) NOT NULL UNIQUE,             -- Tên đăng nhập
     mat_khau_ma_hoa VARCHAR(255) NOT NULL,                 -- Mật khẩu đã mã hóa
     ho_ten NVARCHAR(100) NOT NULL,                         -- Họ tên nhân viên
-    ma_vai_tro INT NOT NULL,                               -- Vai trò/phân quyền (khóa ngoại tới bảng vai_tro)
+    ma_vai_tro INT NOT NULL,                               -- Vai trò/phân quyền (liên kết tới bảng vai_tro)
     trang_thai_hoat_dong BIT DEFAULT 1,                    -- 1 = đang làm việc
     thuong_tru NVARCHAR(255) NULL,                         -- Địa chỉ thường trú
     ngay_tao DATETIME DEFAULT GETDATE(),                   -- Ngày tạo tài khoản
-    ngay_cap_nhat DATETIME DEFAULT GETDATE(),              -- Ngày cập nhật gần nhất
-    CONSTRAINT FK_nguoidung_vaitro FOREIGN KEY (ma_vai_tro) REFERENCES vai_tro(ma_vai_tro)
+    ngay_cap_nhat DATETIME DEFAULT GETDATE()              -- Ngày cập nhật gần nhất
 );
 GO
 
@@ -184,8 +179,6 @@ CREATE TABLE don_hang (
     ly_do_tra NVARCHAR(MAX) NULL,                          -- Lý do trả hàng (nếu có)
     ngay_tao DATETIME DEFAULT GETDATE(),                   -- Ngày tạo bản ghi
     ngay_cap_nhat DATETIME DEFAULT GETDATE(),              -- Ngày cập nhật gần nhất
-    CONSTRAINT FK_donhang_nguoidung FOREIGN KEY (ma_nhan_vien) REFERENCES nguoi_dung(ma_nguoi_dung) ON DELETE SET NULL,
-    CONSTRAINT FK_donhang_khachhang FOREIGN KEY (ma_khach_hang) REFERENCES khach_hang(ma_khach_hang) ON DELETE SET NULL,
     CONSTRAINT CK_donhang_huy_chuathanhtoan
         CHECK (NOT (trang_thai = 'CANCELLED' AND trang_thai_thanh_toan = 'PAID')),
     -- chặn các cột tiền bị ghi âm
@@ -195,7 +188,6 @@ CREATE TABLE don_hang (
     ),
     -- Giảm giá không vượt tổng tiền hàng.
     CONSTRAINT CK_donhang_giamgia_hople CHECK (tien_giam_gia <= tong_tien_hang)
-    -- FK ma_khuyen_mai thêm ở mục 11 (bảng khuyen_mai tạo sau).
 );
 GO
 
@@ -206,8 +198,6 @@ CREATE TABLE chi_tiet_don_hang (
     so_luong INT NOT NULL DEFAULT 1 CHECK (so_luong > 0),  -- Số lượng bán
     don_gia DECIMAL(15,2) NOT NULL DEFAULT 0,              -- Giá bán thực tế mỗi đơn vị
     thanh_tien_dong DECIMAL(15,2) NOT NULL DEFAULT 0,      -- Thành tiền của dòng hàng này
-    CONSTRAINT FK_cthd_donhang FOREIGN KEY (ma_don_hang) REFERENCES don_hang(ma_don_hang) ON DELETE CASCADE,
-    CONSTRAINT FK_cthd_sku FOREIGN KEY (ma_sku) REFERENCES san_pham_sku(ma_sku),
     -- chặn các cột tiền bị ghi âm
     CONSTRAINT CK_cthd_tien CHECK (don_gia >= 0 AND thanh_tien_dong >= 0)
 );
@@ -246,14 +236,12 @@ CREATE TABLE khuyen_mai (
         OR (so_luong_mua IS NOT NULL AND so_luong_mua > 0
             AND so_luong_tang IS NOT NULL AND so_luong_tang > 0
             AND ma_sku_tang IS NOT NULL)
-    ),
-    CONSTRAINT FK_khuyenmai_sku_tang FOREIGN KEY (ma_sku_tang) REFERENCES san_pham_sku(ma_sku)
+    )
 );
 GO
 
 
 -- 9. NHÀ CUNG CẤP
--- (Đã bỏ tag, website, mã số thuế, số fax theo yêu cầu giao diện)
 CREATE TABLE nha_cung_cap (
     ma_nha_cung_cap INT IDENTITY(1,1) PRIMARY KEY,         -- Mã nhà cung cấp (khóa chính)
     ma_code_ncc VARCHAR(30) NOT NULL UNIQUE,               -- Mã code nhà cung cấp (tự sinh NCC-001...)
@@ -277,11 +265,9 @@ CREATE TABLE phieu_nhap_kho (
         CHECK (trang_thai IN ('PENDING', 'RECEIVING', 'COMPLETED', 'CANCELLED')), -- Trạng thái phiếu nhập
     ghi_chu NVARCHAR(MAX) NULL,                            -- Ghi chú phiếu nhập
     ngay_tao DATETIME2 DEFAULT GETDATE(),                  -- Ngày tạo bản ghi
-    tong_tien_hang DECIMAL(15,2) DEFAULT 0, -- Tổng giá trị tiền trị giá nhập kho (Tổng cộng từ các dòng chi tiết)
+    tong_tien_hang DECIMAL(15,2) DEFAULT 0 -- Tổng giá trị tiền trị giá nhập kho (Tổng cộng từ các dòng chi tiết)
 
 
-    CONSTRAINT FK_phieunhap_ncc FOREIGN KEY (ma_nha_cung_cap) REFERENCES nha_cung_cap(ma_nha_cung_cap) ON DELETE SET NULL,
-    CONSTRAINT FK_phieunhap_nguoidung FOREIGN KEY (nguoi_tao) REFERENCES nguoi_dung(ma_nguoi_dung) ON DELETE SET NULL
 );
 GO
 
@@ -293,8 +279,6 @@ CREATE TABLE chi_tiet_phieu_nhap_kho (
     so_luong_thuc_nhan INT NOT NULL DEFAULT 0,             -- Số lượng thực tế nhận được
     don_gia_nhap DECIMAL(15,2) DEFAULT 0,                  -- Đơn giá nhập
     thanh_tien AS (so_luong_thuc_nhan * don_gia_nhap) PERSISTED, -- Lưu thành tiền của phiếu đó (cột tính toán)
-    CONSTRAINT FK_ctpn_phieunhap FOREIGN KEY (ma_phieu_nhap) REFERENCES phieu_nhap_kho(ma_phieu_nhap) ON DELETE CASCADE,
-    CONSTRAINT FK_ctpn_sku FOREIGN KEY (ma_sku) REFERENCES san_pham_sku(ma_sku),
     -- chặn số lượng/đơn giá bị ghi âm
     CONSTRAINT CK_ctpn_soluong CHECK (
         so_luong_ke_hoach >= 0 AND so_luong_thuc_nhan >= 0 AND don_gia_nhap >= 0
@@ -302,30 +286,20 @@ CREATE TABLE chi_tiet_phieu_nhap_kho (
 );
 GO
 
--- 11. LIÊN KẾT KHÓA NGOẠI KHUYẾN MÃI CHO ĐƠN HÀNG
--- Thêm sau vì bảng khuyen_mai được tạo sau bảng don_hang
-ALTER TABLE don_hang
-ADD CONSTRAINT FK_donhang_khuyenmai FOREIGN KEY (ma_khuyen_mai)
-    REFERENCES khuyen_mai(ma_khuyen_mai) ON DELETE SET NULL;
-GO
+
 
 -- Ràng buộc bổ sung: ngày kết thúc khuyến mãi phải sau ngày bắt đầu
 ALTER TABLE khuyen_mai
 ADD CONSTRAINT CK_khuyenmai_thoigian CHECK (ngay_ket_thuc > ngay_bat_dau);
 GO
 
--- 11b. NHIỀU CHƯƠNG TRÌNH KHUYẾN MÃI TRÊN MỘT ĐƠN
+-- 11. NHIỀU CHƯƠNG TRÌNH KHUYẾN MÃI TRÊN MỘT ĐƠN
 -- Mỗi dòng = một chương trình đã áp cho đơn + số tiền đã giảm của chương trình đó.
--- Đơn cũ vẫn dùng don_hang.ma_khuyen_mai; đơn mới để cột đó NULL và lưu ở đây.
 CREATE TABLE don_hang_khuyen_mai (
     ma_don_hang INT NOT NULL,
     ma_khuyen_mai INT NOT NULL,
     so_tien_giam DECIMAL(15,2) NOT NULL DEFAULT 0,
     CONSTRAINT PK_donhang_khuyenmai PRIMARY KEY (ma_don_hang, ma_khuyen_mai),
-    CONSTRAINT FK_dhkm_donhang FOREIGN KEY (ma_don_hang)
-        REFERENCES don_hang(ma_don_hang) ON DELETE CASCADE,
-    CONSTRAINT FK_dhkm_khuyenmai FOREIGN KEY (ma_khuyen_mai)
-        REFERENCES khuyen_mai(ma_khuyen_mai),
     CONSTRAINT CK_dhkm_tien CHECK (so_tien_giam >= 0)
 );
 GO
@@ -333,7 +307,7 @@ CREATE INDEX IX_dhkm_khuyenmai ON don_hang_khuyen_mai(ma_khuyen_mai);
 GO
 
 
--- Index cho cột FK / cột lọc-join (SQL Server không tự tạo).
+
 CREATE INDEX IX_donhang_ngaydathang ON don_hang(ngay_dat_hang);              -- lọc báo cáo theo khoảng ngày
 CREATE INDEX IX_donhang_makhachhang ON don_hang(ma_khach_hang);
 CREATE INDEX IX_donhang_manhanvien ON don_hang(ma_nhan_vien);
@@ -426,11 +400,7 @@ CREATE TABLE van_don (
     ngay_bat_dau_giao DATETIME2 NULL,                        -- Lúc nhân viên bấm Giao hàng
     ngay_giao_thanh_cong DATETIME2 NULL,                     -- Lúc nhân viên bấm Đã giao
     ngay_tao DATETIME2 NOT NULL DEFAULT GETDATE(),
-    ngay_cap_nhat DATETIME2 NOT NULL DEFAULT GETDATE(),
-    CONSTRAINT FK_vandon_donhang FOREIGN KEY (ma_don_hang)
-        REFERENCES don_hang(ma_don_hang),
-    CONSTRAINT FK_vandon_nhanviengiaohang FOREIGN KEY (ma_nhan_vien_giao_hang)
-        REFERENCES nguoi_dung(ma_nguoi_dung)
+    ngay_cap_nhat DATETIME2 NOT NULL DEFAULT GETDATE()
 );
 GO
 
@@ -500,9 +470,7 @@ CREATE TABLE mat_khau_dat_lai (
     ma_xac_nhan_hash VARCHAR(255) NOT NULL,                -- Mã OTP đã băm (không lưu plaintext)
     ngay_tao DATETIME2 NOT NULL DEFAULT GETDATE(),
     ngay_het_han DATETIME2 NOT NULL,                       -- Mã chỉ dùng được trước thời điểm này
-    da_su_dung BIT NOT NULL DEFAULT 0,                     -- 1 = mã đã được dùng, không dùng lại được
-    CONSTRAINT FK_matkhaudatlai_nguoidung FOREIGN KEY (ma_nguoi_dung)
-        REFERENCES nguoi_dung(ma_nguoi_dung)
+    da_su_dung BIT NOT NULL DEFAULT 0                     -- 1 = mã đã được dùng, không dùng lại được
 );
 GO
 
@@ -559,8 +527,6 @@ CREATE TABLE ke_hang (
     ma_khu_vuc INT NOT NULL,                               -- Kệ này thuộc khu hàng nào
     ten_ke_hang NVARCHAR(50) NOT NULL,                     -- Tên kệ (vd: Kệ 1A, 1B...)
     ngay_tao DATETIME2 NOT NULL DEFAULT GETDATE(),         -- Ngày tạo bản ghi
-    CONSTRAINT FK_kehang_khuvuc FOREIGN KEY (ma_khu_vuc)
-        REFERENCES khu_vuc_kho(ma_khu_vuc) ON DELETE CASCADE,
     -- Không trùng tên kệ trong CÙNG 1 khu hàng (2 khu khác nhau vẫn được
     -- phép có kệ trùng tên, vì đó là 2 vị trí vật lý khác nhau).
     CONSTRAINT UK_kehang_khuvuc_ten UNIQUE (ma_khu_vuc, ten_ke_hang)
@@ -832,8 +798,6 @@ CREATE TABLE ton_kho_ke_hang (
     ma_ke_hang INT NOT NULL,                               -- Nằm trên kệ nào
     so_luong INT NOT NULL DEFAULT 0,                       -- Số lượng của SKU này trên đúng kệ này
     CONSTRAINT PK_tonkhokehang PRIMARY KEY (ma_sku, ma_ke_hang),
-    CONSTRAINT FK_tonkhokehang_sku FOREIGN KEY (ma_sku) REFERENCES san_pham_sku(ma_sku) ON DELETE CASCADE,
-    CONSTRAINT FK_tonkhokehang_kehang FOREIGN KEY (ma_ke_hang) REFERENCES ke_hang(ma_ke_hang) ON DELETE CASCADE,
     CONSTRAINT CK_tonkhokehang_soluong CHECK (so_luong >= 0)
 );
 GO
@@ -852,12 +816,7 @@ CREATE TABLE nhat_ky_ton_kho (
     ma_don_hang INT NULL,
     ma_phieu_nhap INT NULL,
     ma_ke_hang INT NULL,                       -- dùng cho CHUYEN_KE
-    thoi_gian DATETIME2 NOT NULL DEFAULT GETDATE(),
-    CONSTRAINT FK_nhatky_sku FOREIGN KEY (ma_sku) REFERENCES san_pham_sku(ma_sku),
-    CONSTRAINT FK_nhatky_nguoidung FOREIGN KEY (ma_nguoi_thuc_hien) REFERENCES nguoi_dung(ma_nguoi_dung),
-    CONSTRAINT FK_nhatky_donhang FOREIGN KEY (ma_don_hang) REFERENCES don_hang(ma_don_hang) ON DELETE SET NULL,
-    CONSTRAINT FK_nhatky_phieunhap FOREIGN KEY (ma_phieu_nhap) REFERENCES phieu_nhap_kho(ma_phieu_nhap) ON DELETE SET NULL,
-    CONSTRAINT FK_nhatky_kehang FOREIGN KEY (ma_ke_hang) REFERENCES ke_hang(ma_ke_hang) ON DELETE SET NULL
+    thoi_gian DATETIME2 NOT NULL DEFAULT GETDATE()
 );
 GO
 CREATE INDEX IX_nhatky_sku_thoigian ON nhat_ky_ton_kho(ma_sku, thoi_gian);
@@ -867,8 +826,6 @@ GO
 --  1) Đánh dấu CANCELLED để trigger trg_donhang_hoan_ton_khi_huy hoàn tồn kho / kệ / lượt khuyến mãi.
 --  2) Ghi nhật ký HUY_DON.
 --  3) Xóa vận đơn, chi tiết đơn rồi xóa đơn hàng.
--- Lưu ý: chi tiết đơn được xóa khi đơn đã CANCELLED nên trg_cthd_hoan_ton_khi_xoa_dong
--- không hoàn tồn lần hai.
 CREATE PROCEDURE sp_HuyDonHang
     @ma_don_hang INT,
     @ma_nguoi_thuc_hien INT,
@@ -1030,8 +987,7 @@ BEGIN
         IF @trang_thai <> 'COMPLETED'
             THROW 50000, N'Chỉ đơn đã giao cho khách (Hoàn tất) mới trả hàng được.', 1;
 
-        -- Đơn giao hàng: nếu còn vận đơn thì vận đơn đó phải đã được xác nhận Đã giao
-        -- (vận đơn đã xóa thì không còn gì để kiểm tra, tránh khóa cứng đơn cũ).
+        -- Đơn giao hàng: nếu còn vận đơn thì vận đơn đó phải đã được xác nhận Đã giao    
         IF @hinh_thuc = 'GIAO_HANG'
            AND EXISTS (
                SELECT 1 FROM van_don
@@ -1221,7 +1177,6 @@ GO
 
 -- sp_DieuChinhTonKho: điều chỉnh tồn tay, chỉ tầng SQL được ghi so_luong.
 -- Chống ghi đè: chỉ cập nhật khi so_luong hiện tại đúng bằng @so_luong_cu.
--- Gọi trong transaction của caller; nếu gọi rời thì tự mở/đóng transaction.
 CREATE PROCEDURE sp_DieuChinhTonKho
     @ma_sku INT,
     @so_luong_moi INT,
@@ -1263,7 +1218,7 @@ END;
 GO
 
 -- sp_ChuyenHangKho: chuyển hàng giữa kệ/khu trong một transaction,
--- trừ nguồn có điều kiện (không âm) rồi cộng đích; chỉ tầng SQL ghi ton_kho_*.
+-- trừ nguồn có điều kiện (không âm) rồi cộng đích
 CREATE PROCEDURE sp_ChuyenHangKho
     @ma_sku INT,
     @loai_nguon VARCHAR(5),          -- KE | KHU
@@ -1317,7 +1272,7 @@ BEGIN
         ELSE
             DELETE FROM ton_kho_khu WHERE ma_sku = @ma_sku AND ma_khu_vuc = @ma_khu_nguon AND so_luong = 0;
 
-        -- Cộng đích (upsert), bắt tranh chấp khóa chính rồi cộng tiếp.
+        -- Cộng đích, bắt tranh chấp khóa chính rồi cộng tiếp.
         IF @la_ke_dich = 1
         BEGIN
             IF NOT EXISTS (SELECT 1 FROM ke_hang WHERE ma_ke_hang = @ma_ke_dich)
@@ -1487,27 +1442,21 @@ CREATE TABLE nhat_ky_thay_doi_nguoi_dung (
     ten_truong VARCHAR(50) NOT NULL,           -- tên cột nguoi_dung bị đổi
     gia_tri_cu NVARCHAR(255) NULL,
     gia_tri_moi NVARCHAR(255) NULL,
-    thoi_gian DATETIME NOT NULL DEFAULT GETDATE(),
-    CONSTRAINT FK_nhatkynguoidung_doituong FOREIGN KEY (ma_nguoi_dung) REFERENCES nguoi_dung(ma_nguoi_dung),
-    CONSTRAINT FK_nhatkynguoidung_nguoithuchien FOREIGN KEY (ma_nguoi_thuc_hien) REFERENCES nguoi_dung(ma_nguoi_dung)
+    thoi_gian DATETIME NOT NULL DEFAULT GETDATE()
 );
 GO
 
 CREATE INDEX IX_nhatkynguoidung_doituong ON nhat_ky_thay_doi_nguoi_dung(ma_nguoi_dung, thoi_gian DESC);
 GO
 
--- ============================================================
 -- 22. HÀNG XẾP TRỰC TIẾP VÀO KHU (khu không bắt buộc phải có kệ).
 -- 1 SKU có thể nằm ở nhiều khu (chưa xếp kệ) và nhiều kệ.
--- ============================================================
 
 CREATE TABLE ton_kho_khu (
     ma_sku INT NOT NULL,
     ma_khu_vuc INT NOT NULL,
     so_luong INT NOT NULL DEFAULT 0,
     CONSTRAINT PK_tonkhokhu PRIMARY KEY (ma_sku, ma_khu_vuc),
-    CONSTRAINT FK_tonkhokhu_sku FOREIGN KEY (ma_sku) REFERENCES san_pham_sku(ma_sku) ON DELETE CASCADE,
-    CONSTRAINT FK_tonkhokhu_khuvuc FOREIGN KEY (ma_khu_vuc) REFERENCES khu_vuc_kho(ma_khu_vuc) ON DELETE CASCADE,
     CONSTRAINT CK_tonkhokhu_soluong CHECK (so_luong >= 0)
 );
 GO
@@ -1663,10 +1612,7 @@ CREATE TABLE phan_bo_xuat_kho_theo_ke (
     ma_don_hang INT NOT NULL,
     ma_sku INT NOT NULL,
     ma_ke_hang INT NOT NULL,
-    so_luong INT NOT NULL CHECK (so_luong > 0),
-    CONSTRAINT FK_phanbo_donhang FOREIGN KEY (ma_don_hang) REFERENCES don_hang(ma_don_hang) ON DELETE CASCADE,
-    CONSTRAINT FK_phanbo_sku FOREIGN KEY (ma_sku) REFERENCES san_pham_sku(ma_sku),
-    CONSTRAINT FK_phanbo_kehang FOREIGN KEY (ma_ke_hang) REFERENCES ke_hang(ma_ke_hang)
+    so_luong INT NOT NULL CHECK (so_luong > 0)
 );
 GO
 CREATE INDEX IX_phanbo_sku_kehang ON phan_bo_xuat_kho_theo_ke(ma_sku, ma_ke_hang);
@@ -1680,10 +1626,7 @@ CREATE TABLE phan_bo_xuat_kho_theo_khu (
     ma_don_hang INT NOT NULL,
     ma_sku INT NOT NULL,
     ma_khu_vuc INT NOT NULL,
-    so_luong INT NOT NULL CHECK (so_luong > 0),
-    CONSTRAINT FK_phanbo_khu_donhang FOREIGN KEY (ma_don_hang) REFERENCES don_hang(ma_don_hang) ON DELETE CASCADE,
-    CONSTRAINT FK_phanbo_khu_sku FOREIGN KEY (ma_sku) REFERENCES san_pham_sku(ma_sku),
-    CONSTRAINT FK_phanbo_khu_khuvuc FOREIGN KEY (ma_khu_vuc) REFERENCES khu_vuc_kho(ma_khu_vuc)
+    so_luong INT NOT NULL CHECK (so_luong > 0)
 );
 GO
 CREATE INDEX IX_phanbo_khu_sku_khuvuc ON phan_bo_xuat_kho_theo_khu(ma_sku, ma_khu_vuc);
@@ -2073,7 +2016,7 @@ BEGIN
 END
 GO
 
--- 2) SKU thêm ma_lo_hang + FK + index.
+-- 2) SKU thêm ma_lo_hang + index.
 IF NOT EXISTS (SELECT 1 FROM sys.columns
                WHERE object_id = OBJECT_ID(N'san_pham_sku') AND name = N'ma_lo_hang')
 BEGIN
@@ -2081,12 +2024,6 @@ BEGIN
 END
 GO
 
-IF NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_sku_lohang')
-BEGIN
-    ALTER TABLE san_pham_sku
-    ADD CONSTRAINT FK_sku_lohang FOREIGN KEY (ma_lo_hang) REFERENCES lo_hang(ma_lo_hang);
-END
-GO
 
 IF NOT EXISTS (SELECT 1 FROM sys.indexes
                WHERE name = N'IX_sku_lohang' AND object_id = OBJECT_ID(N'san_pham_sku'))
@@ -2276,13 +2213,6 @@ BEGIN
 END;
 GO
 
-/* ==========================================================================
-   DU LIEU MAU DUY NHAT: tai khoan admin (chay cuoi file, sau khi da co
-   bang + vai tro + SP). Dang nhap lan dau: admin / Admin@123, he thong
-   bat buoc doi mat khau ngay (phai_doi_mat_khau = 1).
-   Luu y: day la hash mau cua mat khau "Admin@123". Khi deploy that,
-   hay doi mat khau ngay sau lan dang nhap dau tien.
-   ========================================================================== */
 IF NOT EXISTS (SELECT 1 FROM nguoi_dung WHERE ten_dang_nhap = 'admin')
 BEGIN
     INSERT INTO nguoi_dung (ten_dang_nhap, mat_khau_ma_hoa, ho_ten, ma_vai_tro,
@@ -2312,6 +2242,45 @@ BEGIN
     INNER JOIN vai_tro vt ON vt.ten_vai_tro = N'Quản lý'
     WHERE nd.ten_dang_nhap = 'admin';
 END
+GO
+
+-- Tài khoản quản lý thứ hai (admin2), cùng mật khẩu mặc định Admin@123,
+-- buộc đổi mật khẩu ở lần đăng nhập đầu.
+IF NOT EXISTS (SELECT 1 FROM nguoi_dung WHERE ten_dang_nhap = 'admin2')
+BEGIN
+    INSERT INTO nguoi_dung (ten_dang_nhap, mat_khau_ma_hoa, ho_ten, ma_vai_tro,
+                             email, so_dien_thoai, ngay_sinh, gioi_tinh, thuong_tru,
+                             trang_thai_hoat_dong, phai_doi_mat_khau)
+    SELECT 'admin2', '$2b$11$9RQ9ZNHQU3tpU2816sFnAeZO7RWXugOdhaoS7JecRC4KYUQx2.mqW',
+           N'Trần Thị Bích', vt.ma_vai_tro,
+           'quanly2.kho@gmail.com', '0901234568', '1992-08-20', N'Nữ',
+           N'45 Đường Nguyễn Huệ, Quận 1, TP. Hồ Chí Minh',
+           1, 1
+    FROM vai_tro vt WHERE vt.ten_vai_tro = N'Quản lý';
+END
+ELSE
+BEGIN
+    UPDATE nd
+    SET nd.ho_ten = N'Trần Thị Bích',
+        nd.ma_vai_tro = vt.ma_vai_tro,
+        nd.email = 'quanly2.kho@gmail.com',
+        nd.so_dien_thoai = '0901234568',
+        nd.ngay_sinh = '1992-08-20',
+        nd.gioi_tinh = N'Nữ',
+        nd.thuong_tru = N'45 Đường Nguyễn Huệ, Quận 1, TP. Hồ Chí Minh',
+        nd.trang_thai_hoat_dong = 1,
+        nd.ngay_cap_nhat = GETDATE()
+    FROM nguoi_dung nd
+    INNER JOIN vai_tro vt ON vt.ten_vai_tro = N'Quản lý'
+    WHERE nd.ten_dang_nhap = 'admin2';
+END
+GO
+
+SELECT nd.ma_nguoi_dung, nd.ten_dang_nhap, nd.ho_ten, vt.ten_vai_tro AS vai_tro, nd.email,
+       nd.so_dien_thoai, nd.ngay_sinh, nd.gioi_tinh, nd.thuong_tru,
+       vt.giao_hang, nd.trang_thai_hoat_dong, nd.phai_doi_mat_khau
+FROM nguoi_dung nd INNER JOIN vai_tro vt ON vt.ma_vai_tro = nd.ma_vai_tro
+WHERE nd.ten_dang_nhap = 'admin2';
 GO
 
 SELECT nd.ma_nguoi_dung, nd.ten_dang_nhap, nd.ho_ten, vt.ten_vai_tro AS vai_tro, nd.email,
@@ -2650,10 +2619,7 @@ BEGIN
         END
     END
 
-    -- Đọc trạng thái CŨ trước khi kiểm tra giới hạn: chỉ chặn khi tài khoản này
-    -- THỰC SỰ trở thành quản lý đang hoạt động (thêm mới, đổi vai trò, hoặc
-    -- kích hoạt lại). Nếu đã là quản lý đang hoạt động từ trước thì sửa hồ sơ
-    -- không bị chặn, kể cả khi dữ liệu cũ đang có hơn 2 quản lý.
+   
     DECLARE @ho_ten_cu NVARCHAR(100), @ma_vaitro_cu INT, @sdt_cu VARCHAR(20),
             @ngaysinh_cu DATE, @gioitinh_cu NVARCHAR(10), @diachi_cu NVARCHAR(255),
             @trangthai_cu BIT, @email_cu VARCHAR(255),
@@ -2665,12 +2631,7 @@ BEGIN
            @cccd_cu = cccd, @stk_cu = stk_ngan_hang, @chinhanh_cu = chi_nhanh_ngan_hang
     FROM nguoi_dung WHERE ma_nguoi_dung = @ma_nguoi_dung;
 
-    -- Tối đa 2 quản lý đang hoạt động. Chỉ chặn khi tài khoản này THỰC SỰ trở
-    -- thành quản lý đang hoạt động mà trước đó chưa phải: thêm mới, đổi vai trò,
-    -- hoặc kích hoạt lại. Nếu đã là quản lý đang hoạt động từ trước thì sửa hồ sơ
-    -- không bị chặn, kể cả khi dữ liệu cũ đang có hơn 2 quản lý.
-    -- Bỏ qua chính nó (không tự tính mình) để luôn sửa được hồ sơ của mình.
-    -- "Quản lý" = vai trò tên Quản lý hoặc vai trò có quyền hủy đơn (co_quyen_huy_don = 1).
+    -- Tối đa 2 quản lý đang hoạt động. 
     IF @trang_thai_hoat_dong = 1
        AND EXISTS (SELECT 1 FROM vai_tro WHERE ma_vai_tro = @ma_vai_tro
                    AND (ten_vai_tro = N'Quản lý' OR co_quyen_huy_don = 1))
@@ -2819,8 +2780,6 @@ BEGIN
     END
 
     -- Tối đa 2 quản lý đang hoạt động. Tài khoản tạo ở trạng thái "nghỉ làm"
-    -- không tính vào giới hạn, nên chỉ kiểm tra khi tài khoản sẽ đang hoạt động.
-    -- "Quản lý" = vai trò tên Quản lý hoặc vai trò có quyền hủy đơn (co_quyen_huy_don = 1).
     IF @trang_thai_hoat_dong = 1
        AND EXISTS (SELECT 1 FROM vai_tro WHERE ma_vai_tro = @ma_vai_tro
                    AND (ten_vai_tro = N'Quản lý' OR co_quyen_huy_don = 1))
@@ -2851,8 +2810,6 @@ END;
 GO
 
 -- 29. CẤU HÌNH CỬA HÀNG: thông tin người bán in trên hóa đơn điện tử / phiếu giao hàng.
--- Bảng chỉ có 1 dòng (ma_cau_hinh = 1); màn hình Cấu hình cửa hàng trong web sửa dữ liệu này.
-USE DO_AN_QLK;
 GO
 
 IF OBJECT_ID(N'cau_hinh_cua_hang', N'U') IS NULL
@@ -2879,15 +2836,7 @@ IF NOT EXISTS (SELECT 1 FROM cau_hinh_cua_hang WHERE ma_cau_hinh = 1)
             N'Cảm ơn quý khách đã mua hàng. Vui lòng giữ hóa đơn để đối chiếu khi cần.');
 GO
 
--- ============================================================
 -- 30. CHUẨN HÓA THEO YÊU CẦU MỚI
---   - Bỏ toàn bộ khóa ngoại giữa các bảng dữ liệu (không cần FK).
---   - Mọi bảng đều có 5 cột audit: deleted, created_date, created_user,
---     updated_date, updated_user.
---   - Trigger audit tự điền ngày/người thao tác. Người thao tác lấy từ
---     SESSION_CONTEXT(N'audit_user') do ứng dụng gắn khi mở kết nối;
---     nếu chạy SQL tay (không có session context) thì lấy SUSER_SNAME().
--- ============================================================
 USE DO_AN_QLK;
 GO
 

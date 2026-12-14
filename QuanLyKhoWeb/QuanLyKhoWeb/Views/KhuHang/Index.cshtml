@@ -81,12 +81,20 @@
 
 @foreach (var khu in Model.Khus)
 {
+    // Tổng hợp hàng hóa của khu: hàng xếp trực tiếp + toàn bộ kệ con.
+    var soMatHang = khu.TonKhoKhus.Select(t => t.MaSku)
+        .Concat(khu.KeHangs.SelectMany(ke => ke.TonKhoKeHangs.Select(t => t.MaSku)))
+        .Distinct().Count();
+    var soSanPham = khu.TonKhoKhus.Sum(t => t.SoLuong)
+        + khu.KeHangs.Sum(ke => ke.TonKhoKeHangs.Sum(t => t.SoLuong));
     <div class="app-card mb-3">
         <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
             <h2 class="zone-title mb-0">
                 <button type="button" class="collapse-toggle" data-bs-toggle="collapse" data-bs-target="#khu-body-@khu.MaKhuVuc" aria-expanded="true" aria-controls="khu-body-@khu.MaKhuVuc">
                     <i class="bi bi-caret-right-fill caret"></i><i class="bi bi-diagram-3"></i><span>@khu.TenKhuVuc</span>
                     <span class="badge bg-light ms-1">@khu.KeHangs.Count kệ</span>
+                    <span class="badge bg-light ms-1">@soMatHang mặt hàng</span>
+                    <span class="badge bg-primary ms-1">@soSanPham sản phẩm</span>
                 </button>
             </h2>
             <div class="d-flex align-items-center gap-2 ms-auto">
