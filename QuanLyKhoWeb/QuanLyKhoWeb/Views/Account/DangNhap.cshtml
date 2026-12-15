@@ -12,6 +12,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Đăng nhập - @thuongHieu.TenCuaHang</title>
+    <partial name="_PwaHead" model="thuongHieu.TenCuaHang" />
     <link rel="stylesheet" href="~/fonts/fonts.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="~/lib/bootstrap-icons/bootstrap-icons.min.css" />
@@ -66,8 +67,12 @@
             </div>
             <p class="text-muted text-center mt-3 mb-0" style="font-size:11.5px;line-height:1.5">Tài khoản do quản lý cấp. Bạn sẽ được yêu cầu đổi mật khẩu ở lần đăng nhập đầu.</p>
         </form>
+        <button type="button" class="btn btn-outline-primary w-100 mt-3" id="pwaInstall" hidden>
+            <i class="bi bi-phone me-1" aria-hidden="true"></i>Thêm vào màn hình chính
+        </button>
     </div>
 </main>
+<partial name="_PwaGuide" />
 <script src="~/lib/jquery/dist/jquery.min.js"></script>
 <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
 <script src="~/lib/jquery-validation/dist/jquery.validate.min.js"></script>
