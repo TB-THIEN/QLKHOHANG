@@ -11,14 +11,6 @@ namespace QuanLyKhoWeb.Controllers
     [Authorize(Policy = "XemPhanQuyen")]
     public class VaiTroController : Controller
     {
-        private static readonly string[] VaiTroChuan =
-        {
-            QuyenNguoiDung.QuanLy,
-            QuyenNguoiDung.NhanVienKho,
-            QuyenNguoiDung.NhanVienBanHang,
-            QuyenNguoiDung.NhanVienGiaoHang
-        };
-
         private readonly IPhanQuyenService _phanQuyen;
         private readonly ILogger<VaiTroController> _logger;
 
@@ -50,7 +42,7 @@ namespace QuanLyKhoWeb.Controllers
         }
 
         [HttpPost, Authorize(Policy = "PhanQuyen"), ValidateAntiForgeryToken]
-        public async Task<IActionResult> Sua(int id, List<int>? hanhDongs, CancellationToken ct)
+        public async Task<IActionResult> Sua(int id, List<int>? hanhDongs, bool giaoHang, bool duocHuyDon, CancellationToken ct)
         {
             var vaiTro = await _phanQuyen.LayVaiTroAsync(id, ct);
             if (vaiTro == null) return NotFound();
@@ -66,7 +58,7 @@ namespace QuanLyKhoWeb.Controllers
                     return RedirectToAction(nameof(Sua), new { id });
                 }
             }
-            await _phanQuyen.LuuQuyenAsync(id, hanhDongs ?? new List<int>(),
+            await _phanQuyen.LuuQuyenAsync(id, hanhDongs ?? new List<int>(), giaoHang, duocHuyDon,
                 User.FindFirst("TenDangNhap")?.Value, ct);
 
             _logger.LogInformation("Cập nhật quyền vai trò {TenVaiTro} ({MaVaiTro}) bởi {NguoiDung}",
@@ -92,7 +84,8 @@ namespace QuanLyKhoWeb.Controllers
                 return View(vm);
             }
 
-            var id = await _phanQuyen.TaoVaiTroAsync(ten, vm.CoQuyenHuyDon, vm.GiaoHang,
+            // Hai thiết lập hủy đơn / giao hàng đặt ở trang Phân quyền của vai trò vừa tạo.
+            var id = await _phanQuyen.TaoVaiTroAsync(ten, false, false,
                 User.FindFirst("TenDangNhap")?.Value, ct);
 
             TempData["ThongBao"] = $"Đã tạo vai trò {ten}. Hãy tick các quyền cần cấp.";
@@ -105,9 +98,9 @@ namespace QuanLyKhoWeb.Controllers
             var vaiTro = await _phanQuyen.LayVaiTroAsync(id, ct);
             if (vaiTro == null) return NotFound();
 
-            if (VaiTroChuan.Contains(vaiTro.TenVaiTro, StringComparer.OrdinalIgnoreCase))
+            if (string.Equals(vaiTro.TenVaiTro, QuyenNguoiDung.QuanLy, StringComparison.OrdinalIgnoreCase))
             {
-                TempData["Loi"] = "Không thể xóa vai trò chuẩn của hệ thống.";
+                TempData["Loi"] = "Không thể xóa vai trò Quản lý.";
                 return RedirectToAction(nameof(Index));
             }
 
