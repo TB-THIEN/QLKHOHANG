@@ -14,7 +14,7 @@
         { <a asp-action="Index" asp-route-search="@ViewData["SearchValue"]" class="btn btn-outline-secondary"><i class="bi bi-eye-slash"></i>Ẩn người nghỉ làm</a> }
         else
         { <a asp-action="Index" asp-route-hienNghi="true" asp-route-search="@ViewData["SearchValue"]" class="btn btn-outline-secondary"><i class="bi bi-eye"></i>Hiện người nghỉ làm</a> }
-        <a asp-action="Create" class="btn btn-primary"><i class="bi bi-plus-lg"></i>Thêm nhân viên</a>
+        @if (QuyenNguoiDung.SuaNhanVien(User)) { <a asp-action="Create" class="btn btn-primary"><i class="bi bi-plus-lg"></i>Thêm nhân viên</a> }
     </div>
 </div>
 
@@ -75,7 +75,7 @@
                         <i class="bi bi-people"></i>
                         <div>Chưa có nhân viên nào</div>
                         <p class="page-subtitle mx-auto" style="max-width:42ch">Tạo tài khoản đầu tiên để nhân viên có thể đăng nhập và nhận việc.</p>
-                        <a asp-action="Create" class="btn btn-primary">Thêm nhân viên</a>
+                        @if (QuyenNguoiDung.SuaNhanVien(User)) { <a asp-action="Create" class="btn btn-primary">Thêm nhân viên</a> }
                     </div>
                 </td></tr>
             }

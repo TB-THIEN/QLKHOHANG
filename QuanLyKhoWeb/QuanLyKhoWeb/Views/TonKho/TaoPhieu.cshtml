@@ -28,12 +28,13 @@
                     </div>
                     <div class="table-responsive">
                         <table class="table table-app" id="tblItems">
-                            <thead><tr><th>Sản phẩm</th><th style="width:110px">SL kế hoạch</th><th style="width:110px">SL thực nhận</th><th style="width:150px">Đơn giá nhập</th><th></th></tr></thead>
+                            <thead><tr><th>Sản phẩm</th><th style="width:120px">Số lượng nhận</th><th style="width:160px">Đơn giá nhập</th><th style="width:150px">Giá bán ra</th><th></th></tr></thead>
                             <tbody></tbody>
                         </table>
                     </div>
-                    <span class="text-danger">@if (ViewData.ModelState.TryGetValue("SoLuongKeHoaches", out var loiSl) && loiSl.Errors.Count > 0) { @loiSl.Errors[0].ErrorMessage }</span>
-                    <div class="form-hint">Số lượng thực nhận là số được cộng vào kho khi hoàn tất phiếu.</div>
+                    <span class="text-danger">@if (ViewData.ModelState.TryGetValue("SoLuongThucNhans", out var loiSl) && loiSl.Errors.Count > 0) { @loiSl.Errors[0].ErrorMessage }</span>
+                    <span class="text-danger d-block">@if (ViewData.ModelState.TryGetValue("GiaBans", out var loiGia) && loiGia.Errors.Count > 0) { @loiGia.Errors[0].ErrorMessage }</span>
+                    <div class="form-hint">Số lượng nhận là số được cộng vào kho khi hoàn tất phiếu. Giá vốn lấy từ sản phẩm và không sửa được; giá bán ra có thể sửa và sẽ được cập nhật cho sản phẩm khi lưu phiếu.</div>
                 </div>
             </div>
         </div>
@@ -97,7 +98,7 @@
 @section Scripts {
 <script>
 let items = [];
-const fmt = n => n.toLocaleString('vi-VN') + ' đ';
+const fmt = n => (Number(n) || 0).toLocaleString('vi-VN') + ' đ';
 const txt = document.getElementById('txtSku'), kq = document.getElementById('kqSku');
 async function taiList(term) {
   const res = await fetch('/TonKho/TimSku?term=' + encodeURIComponent(term));
@@ -123,15 +124,22 @@ function veList(list) {
 }
 function themDong(sp) {
   if (items.find(x => x.maSku === sp.maSku)) return;
-  items.push({...sp, slKh: 0, slTn: 0, dg: 0});
+  // Giá vốn cố định theo SKU; giá bán ra lấy giá hiện tại và cho phép sửa.
+  items.push({
+    maSku: sp.maSku,
+    maCodeSku: sp.maCodeSku,
+    ten: sp.ten,
+    sl: 1,
+    giaVon: Number(sp.giaVon) || 0,
+    giaBan: Number(sp.giaTien) || 0
+  });
   render();
 }
-// Chỉ dựng lại bảng khi thêm/xóa dòng. Khi sửa số lượng/đơn giá chỉ cập nhật
-// mô hình + tạm tính, KHÔNG thay thế input đang thao tác (trước đây render() lại
-// toàn bộ tbody trong onchange làm cú click đầu tiên bị mất focus).
+// Chỉ dựng lại bảng khi thêm/xóa dòng. Khi sửa số lượng/giá bán chỉ cập nhật
+// mô hình + tạm tính, KHÔNG thay thế input đang thao tác.
 function capNhatTong() {
   let tong = 0;
-  items.forEach(it => { tong += (it.dg || 0) * (it.slTn || 0); });
+  items.forEach(it => { tong += (it.giaVon || 0) * (it.sl || 0); });
   document.getElementById('tamTinh').textContent = fmt(tong);
 }
 function render() {
@@ -144,36 +152,29 @@ function render() {
   }
   items.forEach((it, idx) => {
     const tr = document.createElement('tr');
-    // Ô đơn giá dùng .money của site.js; hiển thị sẵn dấu phân cách nghìn.
-    const dgHienThi = it.dg ? it.dg.toLocaleString('vi-VN') : '';
-    tr.innerHTML = `<td><div class="cell-main">${it.ten}</div><div class="cell-sub">${it.maCodeSku}</div>
+    const giaVonHienThi = (it.giaVon || 0).toLocaleString('vi-VN');
+    const giaBanHienThi = (it.giaBan || 0).toLocaleString('vi-VN');
+    tr.innerHTML = `<td><div class="cell-main"></div><div class="cell-sub"></div>
       <input type="hidden" name="MaSkus" value="${it.maSku}"/></td>
-      <td><input type="number" name="SoLuongKeHoaches" value="${it.slKh}" min="0" step="1" class="form-control form-control-sm" onchange="doiKh(${idx}, this.value, this)"/></td>
-      <td><input type="number" name="SoLuongThucNhans" value="${it.slTn}" min="0" step="1" class="form-control form-control-sm" onchange="doiTn(${idx}, this.value, this)"/></td>
-      <td><input type="text" inputmode="numeric" name="DonGiaNhaps" value="${dgHienThi}" class="form-control form-control-sm money" onchange="doiDg(${idx}, this.value, this)"/></td>
+      <td><input type="number" name="SoLuongThucNhans" value="${it.sl}" min="1" step="1" required class="form-control form-control-sm" oninput="doiSl(${idx}, this.value)"/></td>
+      <td><input type="text" class="form-control form-control-sm" value="${giaVonHienThi}" readonly aria-label="Đơn giá nhập"/></td>
+      <td><input type="text" inputmode="numeric" name="GiaBans" value="${giaBanHienThi}" required class="form-control form-control-sm money" oninput="doiGiaBan(${idx}, this.value, this)"/></td>
       <td><button type="button" class="btn btn-sm btn-outline-danger" onclick="xoaDong(${idx})" aria-label="Bỏ dòng hàng"><i class="bi bi-trash"></i></button></td>`;
+    tr.querySelector('.cell-main').textContent = it.ten;
+    tr.querySelector('.cell-sub').textContent = it.maCodeSku;
     tb.appendChild(tr);
   });
   capNhatTong();
 }
-window.doiKh = (i, v, el) => {
+window.doiSl = (i, v) => {
   const n = Math.max(0, parseInt(v) || 0);
-  items[i].slKh = n;
-  if (el && el.value !== String(n)) el.value = n;
+  items[i].sl = n;
   capNhatTong();
 };
-window.doiTn = (i, v, el) => {
-  const n = Math.max(0, parseInt(v) || 0);
-  items[i].slTn = n;
-  if (el && el.value !== String(n)) el.value = n;
-  capNhatTong();
-};
-window.doiDg = (i, v, el) => {
-  const n = Math.max(0, parseInt(String(v).replace(/\./g, '')) || 0);
-  items[i].dg = n;
-  const hienThi = n ? n.toLocaleString('vi-VN') : '';
-  if (el && el.value !== hienThi) el.value = hienThi;
-  capNhatTong();
+window.doiGiaBan = (i, v, el) => {
+  const n = Math.max(0, parseInt(String(v).replace(/[^\d]/g, '')) || 0);
+  items[i].giaBan = n;
+  el.setCustomValidity(n < items[i].giaVon ? 'Giá bán không được thấp hơn đơn giá nhập.' : '');
 };
 window.xoaDong = i => { items.splice(i,1); render(); };
 render();

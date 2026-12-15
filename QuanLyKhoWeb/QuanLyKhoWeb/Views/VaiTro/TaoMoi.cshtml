@@ -1,0 +1,52 @@
+@model QuanLyKhoWeb.Models.ViewModels.TaoVaiTroVm
+@{
+    ViewData["Title"] = "Thêm vai trò";
+}
+<div class="page-header">
+    <div>
+        <h1 class="app-page-title"><i class="bi bi-shield-plus"></i>Thêm vai trò</h1>
+        <p class="page-subtitle">Tạo vai trò mới rồi tick quyền cho vai trò đó. Vai trò mới mặc định chỉ xem được Tổng quan.</p>
+    </div>
+    <a asp-action="Index" class="btn btn-outline-secondary"><i class="bi bi-arrow-left"></i>Quay lại</a>
+</div>
+
+<form asp-action="TaoMoi" method="post" class="form-layout">
+    @Html.AntiForgeryToken()
+    <div class="form-main">
+        <div class="form-sheet">
+            <div class="form-sheet__slug"><span class="sku">Vai trò</span><span class="cell-sub">Thông tin cơ bản</span></div>
+            <div class="form-sheet__body">
+                <div asp-validation-summary="ModelOnly" class="alert alert-danger" style="display:@(ViewData.ModelState.IsValid ? "none" : "block")"></div>
+                <div class="form-block">
+                    <label class="form-label required" asp-for="TenVaiTro">Tên vai trò</label>
+                    <input asp-for="TenVaiTro" class="form-control" maxlength="100" placeholder="Ví dụ: Nhân viên kiểm kê" />
+                    <span asp-validation-for="TenVaiTro" class="text-danger"></span>
+                </div>
+                <div class="form-block">
+                    <label class="d-flex gap-2 align-items-start">
+                        <input asp-for="CoQuyenHuyDon" class="form-check-input mt-1" />
+                        <span><b>Được hủy đơn hàng</b><span class="d-block cell-sub">Quyền này cũng được tính là quyền quản lý khi kiểm tra giới hạn quản lý.</span></span>
+                    </label>
+                </div>
+                <div class="form-block">
+                    <label class="d-flex gap-2 align-items-start">
+                        <input asp-for="GiaoHang" class="form-check-input mt-1" />
+                        <span><b>Là nhân viên giao hàng</b><span class="d-block cell-sub">Dùng để nhận vận đơn và xác nhận đã giao.</span></span>
+                    </label>
+                </div>
+            </div>
+        </div>
+    </div>
+    <aside class="form-aside">
+        <div class="summary-card">
+            <div class="summary-head"><i class="bi bi-shield-plus"></i>Tạo vai trò</div>
+            <div class="summary-body">
+                <div class="summary-note"><i class="bi bi-info-circle"></i><span>Sau khi tạo, bạn sẽ được chuyển tới màn hình tick quyền cho vai trò này.</span></div>
+            </div>
+            <div class="summary-actions">
+                <button type="submit" class="btn btn-primary w-100"><i class="bi bi-check2"></i>Tạo vai trò</button>
+                <a asp-action="Index" class="btn btn-outline-secondary w-100">Hủy</a>
+            </div>
+        </div>
+    </aside>
+</form>

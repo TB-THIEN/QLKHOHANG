@@ -81,9 +81,12 @@
                 @foreach (var y in Model.DanhSachNam) { <option value="@y" selected="@(y == nam)">Năm @y</option> }
             </select>
         </form>
-        <button type="button" class="btn btn-success text-nowrap" data-bs-toggle="modal" data-bs-target="#modalXuatBaoCao">
-            <i class="bi bi-file-earmark-excel"></i>Xuất báo cáo Excel
-        </button>
+        @if (QuyenNguoiDung.XuatBaoCao(User))
+        {
+            <button type="button" class="btn btn-success text-nowrap" data-bs-toggle="modal" data-bs-target="#modalXuatBaoCao">
+                <i class="bi bi-file-earmark-excel"></i>Xuất báo cáo Excel
+            </button>
+        }
     </div>
 </div>
 

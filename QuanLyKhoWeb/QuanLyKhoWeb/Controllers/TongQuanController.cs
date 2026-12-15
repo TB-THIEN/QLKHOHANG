@@ -5,6 +5,7 @@ using QuanLyKhoWeb.Data;
 
 namespace QuanLyKhoWeb.Controllers
 {
+    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "XemTongQuan")]
     public class TongQuanController : Controller
     {
         private readonly DoAnQlkContext _context;
@@ -21,6 +22,13 @@ namespace QuanLyKhoWeb.Controllers
             var dauNgay = ngayXem.ToDateTime(TimeOnly.MinValue);
             var cuoiNgay = dauNgay.AddDays(1);
 
+            if (QuyenNguoiDung.XemTonKho(User))
+            {
+                ViewBag.TongTonKho = await _context.SanPhamSkus.SumAsync(s => (int?)s.SoLuong) ?? 0;
+                ViewBag.SanPhamSapHet = await _context.SanPhamSkus.CountAsync(s => s.SoLuong <= 5);
+            }
+            if (!QuyenNguoiDung.CoQuyen(User, "don_hang.xem")) return View();
+
             // Nhân viên giao hàng chỉ thấy đơn có vận đơn gán cho chính mình.
             var laGiaoHang = QuyenNguoiDung.LaNhanVienGiaoHang(User);
             var toiLaAi = QuyenNguoiDung.MaNguoiDung(User);
@@ -32,7 +40,7 @@ namespace QuanLyKhoWeb.Controllers
             if (laGiaoHang)
             {
                 qDon = toiLaAi.HasValue
-                    ? qDon.Where(d => d.VanDon != null && d.VanDon.MaNhanVienGiaoHang == toiLaAi.Value)
+                    ? qDon.Where(d => d.TrangThai != "CHO_XAC_NHAN" && d.VanDon != null && d.VanDon.MaNhanVienGiaoHang == toiLaAi.Value)
                     : qDon.Where(d => false);
             }
             var donTrongNgay = await qDon.ToListAsync();
@@ -46,9 +54,8 @@ namespace QuanLyKhoWeb.Controllers
 
             ViewBag.DonHomNay = donTrongNgay.Count;
             // Doanh thu chỉ tính đơn đã hoàn tất (đơn Chờ xác nhận chưa thu tiền)
-            ViewBag.DoanhThuHomNay = donTrongNgay.Where(d => d.TrangThai == "COMPLETED").Sum(d => d.ThanhTien);
-            ViewBag.TongTonKho = await _context.SanPhamSkus.SumAsync(s => (int?)s.SoLuong) ?? 0;
-            ViewBag.SanPhamSapHet = await _context.SanPhamSkus.CountAsync(s => s.SoLuong <= 5);
+            if (QuyenNguoiDung.XemBaoCao(User))
+                ViewBag.DoanhThuHomNay = donTrongNgay.Where(d => d.TrangThai == "COMPLETED").Sum(d => d.ThanhTien);
             ViewBag.DonMoiNhat = donHienThi.OrderByDescending(d => d.NgayDatHang).Take(30).ToList();
 
             return View();

@@ -7,6 +7,7 @@ using QuanLyKhoWeb.Models.ViewModels;
 
 namespace QuanLyKhoWeb.Controllers
 {
+    [Authorize(Policy = "XemKhuyenMai")]
     public class KhuyenMaiController : Controller
     {
         private readonly DoAnQlkContext _context;

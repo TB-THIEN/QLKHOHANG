@@ -11,6 +11,9 @@ namespace QuanLyKhoWeb.Models.ViewModels
     {
         public string TinNhan { get; set; } = string.Empty;
         public List<LuotChatVm> LichSu { get; set; } = new();
+
+        // Id các tệp đã tải lên ở /TroLy/TaiTep (máy chủ đã đọc thành văn bản).
+        public List<string> TepIds { get; set; } = new();
     }
 
     public class XacNhanHanhDongVm
@@ -26,9 +29,28 @@ namespace QuanLyKhoWeb.Models.ViewModels
         public string? Loi { get; set; }
         public TheHanhDongVm? HanhDong { get; set; }
 
+        // Tệp/đường dẫn tải về (báo cáo Excel, phiếu nhập vừa tạo...).
+        public List<TepKetQuaVm> Tep { get; set; } = new();
+
         // Mật khẩu do quản lý đặt, chỉ trả về đúng một lần ngay sau khi tạo thành công.
         public string? MatKhau { get; set; }
         public string? TenDangNhapMoi { get; set; }
+    }
+
+    public class TepKetQuaVm
+    {
+        public string Ten { get; set; } = string.Empty;
+        public string DuongDan { get; set; } = string.Empty;
+    }
+
+    // Phản hồi sau khi máy chủ đọc xong một tệp tải lên.
+    public class TepDaTaiVm
+    {
+        public string Id { get; set; } = string.Empty;
+        public string Ten { get; set; } = string.Empty;
+        public int SoKyTu { get; set; }
+        public bool BiCat { get; set; }
+        public string? Loi { get; set; }
     }
 
     public class TheHanhDongVm

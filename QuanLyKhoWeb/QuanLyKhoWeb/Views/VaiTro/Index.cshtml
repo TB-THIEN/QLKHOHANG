@@ -1,0 +1,71 @@
+@model List<QuanLyKhoWeb.Models.PhanQuyen.VaiTroPhanQuyen>
+@{
+    ViewData["Title"] = "Vai trò & phân quyền";
+    var coQuyenSua = ViewBag.CoQuyenSua is true;
+}
+<div class="page-header">
+    <div>
+        <h1 class="app-page-title"><i class="bi bi-shield-lock"></i>Vai trò &amp; phân quyền</h1>
+        <p class="page-subtitle">Mỗi vai trò có bộ quyền riêng. Menu và các nút chức năng tự hiện theo quyền được tick.</p>
+    </div>
+    @if (coQuyenSua)
+    {
+        <a asp-action="TaoMoi" class="btn btn-primary"><i class="bi bi-plus-lg"></i>Thêm vai trò</a>
+    }
+</div>
+
+<div class="app-card">
+    <h6 class="section-title"><i class="bi bi-people"></i>Danh sách vai trò</h6>
+    <div class="table-responsive">
+        <table class="table table-app mb-0">
+            <thead>
+                <tr>
+                    <th>Vai trò</th>
+                    <th>Đặc điểm</th>
+                    <th class="num">Người dùng</th>
+                    <th class="num">Quyền được cấp</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+            @foreach (var vt in Model)
+            {
+                <tr>
+                    <td>
+                        <div class="cell-main">@vt.TenVaiTro</div>
+                        <div class="cell-sub">Mã vai trò: @vt.MaVaiTro</div>
+                    </td>
+                    <td>
+                        @if (vt.CoQuyenHuyDon) { <span class="badge bg-danger badge-dot me-1">Hủy đơn</span> }
+                        @if (vt.GiaoHang) { <span class="badge bg-info badge-dot">Giao hàng</span> }
+                        @if (!vt.CoQuyenHuyDon && !vt.GiaoHang) { <span class="text-muted">—</span> }
+                    </td>
+                    <td class="num">@vt.SoNguoiDung</td>
+                    <td class="num"><span class="badge bg-secondary">@vt.SoQuyen</span></td>
+                    <td>
+                        <div class="table-actions">
+                            <a asp-action="Sua" asp-route-id="@vt.MaVaiTro" class="btn btn-sm btn-outline-primary" title="@(coQuyenSua ? "Sửa quyền" : "Xem quyền")">
+                                <i class="bi @(coQuyenSua ? "bi-sliders" : "bi-eye")"></i>
+                            </a>
+                            @if (coQuyenSua && vt.SoNguoiDung == 0)
+                            {
+                                <form asp-action="Xoa" asp-route-id="@vt.MaVaiTro" method="post" class="d-inline"
+                                      data-ten="@vt.TenVaiTro" onsubmit="return confirm('Xóa vai trò ' + this.dataset.ten + '?');">
+                                    @Html.AntiForgeryToken()
+                                    <button type="submit" class="btn btn-sm btn-outline-danger" title="Xóa vai trò">
+                                        <i class="bi bi-trash"></i>
+                                    </button>
+                                </form>
+                            }
+                        </div>
+                    </td>
+                </tr>
+            }
+            @if (!Model.Any())
+            {
+                <tr><td colspan="5"><div class="empty-state"><i class="bi bi-shield"></i><div>Chưa có vai trò nào</div></div></td></tr>
+            }
+            </tbody>
+        </table>
+    </div>
+</div>

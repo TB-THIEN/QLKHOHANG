@@ -10,6 +10,7 @@ using System.Security.Claims;
 
 namespace QuanLyKhoWeb.Controllers
 {
+    [Authorize(Policy = "XemDonHang")]
     public class DonHangController : Controller
     {
         private readonly DoAnQlkContext _context;
@@ -23,7 +24,9 @@ namespace QuanLyKhoWeb.Controllers
         // Nhân viên giao hàng chỉ được xem/sửa đơn có vận đơn gán cho chính mình.
         private bool LaGiaoHang => QuyenNguoiDung.LaNhanVienGiaoHang(User);
         private int? ToiLaAi => QuyenNguoiDung.MaNguoiDung(User);
-        private bool DuocXemDon(DonHang d) => !LaGiaoHang || (ToiLaAi.HasValue && d.VanDon?.MaNhanVienGiaoHang == ToiLaAi.Value);
+        private bool DuocXemDon(DonHang d) => !LaGiaoHang || (ToiLaAi.HasValue
+            && d.TrangThai is not ("CHO_XAC_NHAN" or "CANCELLED")
+            && d.VanDon?.MaNhanVienGiaoHang == ToiLaAi.Value);
 
         // Danh sách nhân viên giao hàng đang hoạt động (dùng cho lọc, tạo đơn, chi tiết).
         private Task<List<NguoiDung>> LayNhanVienGiaoAsync() => _context.NguoiDungs
@@ -370,6 +373,7 @@ namespace QuanLyKhoWeb.Controllers
         }
 
         // In phiếu giao hàng A4 cho đơn đang xem.
+        [Authorize(Policy = "InChungTu")]
         public async Task<IActionResult> InPhieuGiaoHang(int id)
         {
             var vd = await _context.VanDons
@@ -405,6 +409,7 @@ namespace QuanLyKhoWeb.Controllers
 
         // In hóa đơn điện tử: trang A4 riêng, người dùng bấm Ctrl+P (hoặc nút In) để in/lưu PDF.
         // Không gọi dịch vụ ký số bên ngoài; thông tin người bán lấy từ bảng cau_hinh_cua_hang.
+        [Authorize(Policy = "InChungTu")]
         public async Task<IActionResult> InHoaDon(int id)
         {
             var dh = await _context.DonHangs

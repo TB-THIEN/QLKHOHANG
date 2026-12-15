@@ -327,7 +327,7 @@ else
                             <div class="table-actions justify-content-end">
                                 <a asp-action="Details" asp-route-id="@d.MaDonHang" class="btn btn-sm btn-outline-primary" title="Xem chi tiết" aria-label="Xem đơn @d.MaCodeDonHang"><i class="bi bi-eye"></i></a>
                                 @* Chỉ đơn đã xác nhận mới in được hóa đơn *@
-                                @if (d.TrangThai != "CHO_XAC_NHAN" && d.TrangThai != "CANCELLED")
+                                @if (QuyenNguoiDung.InChungTu(User) && d.TrangThai != "CHO_XAC_NHAN" && d.TrangThai != "CANCELLED")
                                 {
                                     <a asp-action="InHoaDon" asp-route-id="@d.MaDonHang" target="_blank" class="btn btn-sm btn-outline-secondary" title="In hóa đơn" aria-label="In hóa đơn @d.MaCodeDonHang"><i class="bi bi-printer"></i></a>
                                 }
@@ -349,7 +349,7 @@ else
                                     <button class="btn btn-sm btn-outline-danger" data-bs-toggle="modal" data-bs-target="#tra-@d.MaDonHang" title="Trả hàng" aria-label="Trả hàng @d.MaCodeDonHang"><i class="bi bi-arrow-return-left"></i></button>
                                 }
                                 @* Nhân viên giao hàng: Giao hàng -> Đã giao (kèm hộp xác nhận) *@
-                                @if (laGiaoHang && vd != null)
+                                @if (laGiaoHang && QuyenNguoiDung.XacNhanGiao(User) && vd != null)
                                 {
                                     if (vd.TrangThai == "CHUA_GIAO")
                                     {
@@ -528,7 +528,7 @@ else
     }
 
     @* Nhân viên giao hàng: hộp xác nhận trước khi đổi trạng thái *@
-    @if (laGiaoHang)
+    @if (laGiaoHang && QuyenNguoiDung.XacNhanGiao(User))
     {
         foreach (var d in list)
         {

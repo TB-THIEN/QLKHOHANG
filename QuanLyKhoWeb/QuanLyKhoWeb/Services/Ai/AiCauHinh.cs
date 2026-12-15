@@ -15,7 +15,8 @@ namespace QuanLyKhoWeb.Services.Ai
 
         public string BaseUrl { get; set; } = "https://generativelanguage.googleapis.com/v1beta";
 
-        public int MaxTokens { get; set; } = 1024;
+        // Dành đủ chỗ cho các đối số có nhiều dòng hàng từ hợp đồng.
+        public int MaxTokens { get; set; } = 8192;
 
         // Số vòng gọi model tối đa trong một lượt (mỗi vòng có thể kèm 1 lượt gọi tool).
         public int SoVongToiDa { get; set; } = 5;

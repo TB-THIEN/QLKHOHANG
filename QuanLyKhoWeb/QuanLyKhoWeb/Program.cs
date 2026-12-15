@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc.Authorization;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using System.Text.Json;
+using System.Security.Claims;
 using System.Threading.RateLimiting;
 using QuanLyKhoWeb.Authorization;
 using QuanLyKhoWeb.Data;
@@ -62,6 +63,8 @@ builder.Services.AddScoped<INguoiDungService, NguoiDungService>();
 builder.Services.AddScoped<IDonHangService, DonHangService>();
 builder.Services.AddScoped<IEmailService, EmailService>();
 builder.Services.AddScoped<INhanVienService, NhanVienService>();
+// Phân quyền động: đọc quyền + menu theo vai trò, ghi cấu hình quyền.
+builder.Services.AddScoped<IPhanQuyenService, PhanQuyenService>();
 // Tên + logo cửa hàng cho sidebar / trang đăng nhập (cache ngắn trong bộ nhớ).
 builder.Services.AddScoped<IThuongHieuService, ThuongHieuService>();
 
@@ -74,6 +77,9 @@ builder.Services.AddHttpClient<GeminiClient>((sp, http) =>
 });
 builder.Services.AddScoped<KhoCongCu>();
 builder.Services.AddScoped<KhoHanhDongCho>();
+builder.Services.AddScoped<KhoTaiLieuAi>();
+builder.Services.AddScoped<TaiLieuReader>();
+builder.Services.AddScoped<IAiThucThiService, AiThucThiService>();
 builder.Services.AddScoped<AiTroLy>();
 
 // Chống dò mật khẩu / spam OTP.
@@ -173,6 +179,47 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         options.AccessDeniedPath = "/Account/TuChoiTruyCap";
         options.ExpireTimeSpan = TimeSpan.FromHours(8);
         options.SlidingExpiration = true;
+        // Không giữ quyền cũ trong suốt phiên 8 giờ, kể cả khi xác nhận bản nháp AI.
+        options.Events.OnValidatePrincipal = async ctx =>
+        {
+            if (QuyenNguoiDung.MaNguoiDung(ctx.Principal) is not int id ||
+                ctx.Principal?.Identity is not ClaimsIdentity identity)
+            {
+                ctx.RejectPrincipal();
+                return;
+            }
+            var db = ctx.HttpContext.RequestServices.GetRequiredService<DoAnQlkContext>();
+            var nhanVien = await db.NguoiDungs
+                .Where(n => n.MaNguoiDung == id && n.TrangThaiHoatDong == true)
+                .Select(n => new { n.MaVaiTroNavigation.TenVaiTro, n.MaVaiTroNavigation.GiaoHang, n.PhaiDoiMatKhau })
+                .SingleOrDefaultAsync(ctx.HttpContext.RequestAborted);
+            if (nhanVien == null)
+            {
+                ctx.RejectPrincipal();
+                return;
+            }
+            // Phạm vi đơn giao cũng phải thay đổi ngay khi đổi vai trò.
+            void CapNhat(string loai, string giaTri)
+            {
+                var cu = identity.FindFirst(loai);
+                if (cu?.Value == giaTri) return;
+                if (cu != null) identity.RemoveClaim(cu);
+                identity.AddClaim(new Claim(loai, giaTri));
+                ctx.ShouldRenew = true;
+            }
+            CapNhat("VaiTro", nhanVien.TenVaiTro);
+            CapNhat("GiaoHang", nhanVien.GiaoHang.ToString());
+            CapNhat("PhaiDoiMatKhau", nhanVien.PhaiDoiMatKhau.ToString());
+            var service = ctx.HttpContext.RequestServices.GetRequiredService<IPhanQuyenService>();
+            var quyen = await service.LayQuyenAsync(id, ctx.HttpContext.RequestAborted);
+            if (!quyen.ToHashSet().SetEquals(identity.FindAll(QuyenNguoiDung.ClaimQuyen).Select(c => c.Value)))
+            {
+                foreach (var claim in identity.FindAll(QuyenNguoiDung.ClaimQuyen).ToList())
+                    identity.RemoveClaim(claim);
+                identity.AddClaims(quyen.Select(q => new Claim(QuyenNguoiDung.ClaimQuyen, q)));
+                ctx.ShouldRenew = true;
+            }
+        };
     });
 
 builder.Services.AddAuthorization(options =>
@@ -187,12 +234,38 @@ builder.Services.AddAuthorization(options =>
     // Mỗi nhóm trang một policy riêng, cùng gọi về Authorization/QuyenNguoiDung
     // để controller và view luôn khớp nhau.
     void ThemPolicy(string ten, Func<System.Security.Claims.ClaimsPrincipal, bool> kiemTra)
-        => options.AddPolicy(ten, policy => policy.RequireAssertion(ctx => kiemTra(ctx.User)));
+        => options.AddPolicy(ten, policy => policy.RequireAuthenticatedUser().RequireAssertion(ctx => kiemTra(ctx.User)));
 
-    // Danh sách nhân viên: chỉ Quản lý
-    options.AddPolicy("ChiQuanLy", policy => policy.RequireClaim("VaiTro", QuyenNguoiDung.QuanLy));
+    ThemPolicy("XemTongQuan", u => QuyenNguoiDung.CoQuyen(u, "tong_quan.xem"));
+    ThemPolicy("XemNhaCungCap", u => QuyenNguoiDung.CoQuyen(u, "nha_cung_cap.xem"));
+    ThemPolicy("XemKhuHang", u => QuyenNguoiDung.CoQuyen(u, "khu_hang.xem"));
+    ThemPolicy("XemDonHang", u => QuyenNguoiDung.CoQuyen(u, "don_hang.xem"));
+    ThemPolicy("XemSanPham", u => QuyenNguoiDung.CoQuyen(u, "san_pham.xem"));
+    ThemPolicy("XemTonKho", QuyenNguoiDung.XemTonKho);
+    ThemPolicy("XemKhuyenMai", u => QuyenNguoiDung.CoQuyen(u, "khuyen_mai.xem"));
+    ThemPolicy("XemCauHinhCuaHang", u => QuyenNguoiDung.CoQuyen(u, "cau_hinh.xem"));
+    ThemPolicy("InChungTu", QuyenNguoiDung.InChungTu);
+
+    // Danh sách nhân viên: quyền nhan_vien.xem (mặc định Quản lý).
+    ThemPolicy("XemNhanVien", QuyenNguoiDung.QuanLyNhanVien);
+    ThemPolicy("SuaNhanVien", QuyenNguoiDung.SuaNhanVien);
+    // Phân quyền động
+    ThemPolicy("XemPhanQuyen", QuyenNguoiDung.XemPhanQuyen);
+    ThemPolicy("PhanQuyen", QuyenNguoiDung.PhanQuyen);
+    ThemPolicy("QuanTriHeThong", QuyenNguoiDung.QuanTriHeThong);
+    // Trợ lý AI: dùng được theo quyền ai.su_dung; từng công cụ kiểm tra thêm.
+    ThemPolicy("DungTroLyAi", QuyenNguoiDung.DungTroLyAi);
+    ThemPolicy("AiTraCuu", QuyenNguoiDung.AiTraCuu);
+    ThemPolicy("AiTaoPhieuNhap", QuyenNguoiDung.AiTaoPhieuNhap);
+    ThemPolicy("AiTaoNhaCungCap", QuyenNguoiDung.AiTaoNhaCungCap);
+    ThemPolicy("AiTaoSanPham", QuyenNguoiDung.AiTaoSanPham);
+    ThemPolicy("AiTaoNhanVien", QuyenNguoiDung.AiTaoNhanVien);
+    ThemPolicy("AiXuatBaoCao", QuyenNguoiDung.AiXuatBaoCao);
     // Báo cáo: Quản lý + Nhân viên bán hàng
     ThemPolicy("XemBaoCao", QuyenNguoiDung.XemBaoCao);
+    ThemPolicy("XuatBaoCao", QuyenNguoiDung.XuatBaoCao);
+    // Báo cáo tồn kho/phiếu nhập: Quản lý + Nhân viên kho
+    ThemPolicy("XuatBaoCaoTonKho", QuyenNguoiDung.XuatBaoCaoTonKho);
     // Đơn hàng: Quản lý + Nhân viên bán hàng được tạo/hủy
     ThemPolicy("SuaDonHang", QuyenNguoiDung.SuaDonHang);
     // Khuyến mãi: Quản lý + Nhân viên bán hàng
@@ -208,7 +281,7 @@ builder.Services.AddAuthorization(options =>
     ThemPolicy("SuaVanChuyen", QuyenNguoiDung.SuaVanChuyen);
     // Xác nhận đã giao: Quản lý + Nhân viên bán hàng + Nhân viên giao hàng
     ThemPolicy("DuocXacNhanGiao", QuyenNguoiDung.XacNhanGiao);
-    // Hủy đơn: theo cột co_quyen_huy_don của vai trò
+    // Hủy đơn: quyền don_hang.huy
     ThemPolicy("DuocHuyDon", QuyenNguoiDung.HuyDon);
     // Trả hàng: Quản lý + Nhân viên bán hàng
     ThemPolicy("DuocTraHang", QuyenNguoiDung.TraHang);

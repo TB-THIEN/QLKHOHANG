@@ -1,6 +1,7 @@
 ﻿@model QuanLyKhoWeb.Models.Entities.NguoiDung
 @{
     ViewData["Title"] = "Chi tiết nhân viên";
+    var duocSua = ViewBag.LaChinhMinh != true && QuyenNguoiDung.SuaNhanVien(User);
 }
 <div class="page-header">
     <div class="d-flex align-items-center gap-3">
@@ -16,7 +17,7 @@
     <div class="d-flex gap-2 align-items-center flex-wrap">
         @if (Model.TrangThaiHoatDong == true) { <span class="badge bg-success badge-dot">Đang làm</span> } else { <span class="badge bg-secondary badge-dot">Nghỉ làm</span> }
         <a asp-action="Index" class="btn btn-outline-secondary"><i class="bi bi-arrow-left"></i>Quay lại</a>
-        @if (ViewBag.LaChinhMinh != true)
+        @if (duocSua)
         {
             <a asp-action="Edit" asp-route-id="@Model.MaNguoiDung" class="btn btn-primary"><i class="bi bi-pencil"></i>Sửa hồ sơ</a>
             <button type="button" class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#resetMk"><i class="bi bi-key"></i>Đặt lại mật khẩu</button>
@@ -25,7 +26,7 @@
 </div>
 
 <div class="row g-3">
-    <div class="@(ViewBag.LaChinhMinh == true ? "col-12" : "col-lg-8")">
+    <div class="@(duocSua ? "col-lg-8" : "col-12")">
         <div class="app-card">
             <h6 class="section-title"><i class="bi bi-person-vcard"></i>Hồ sơ nhân viên</h6>
             <dl class="detail-list">
@@ -44,7 +45,7 @@
             </dl>
         </div>
     </div>
-    @if (ViewBag.LaChinhMinh != true)
+    @if (duocSua)
     {
     <div class="col-lg-4">
         <div class="app-card">
@@ -87,7 +88,7 @@
     }
 </div>
 
-@if (ViewBag.LaChinhMinh != true)
+@if (duocSua)
 {
 <div class="modal fade" id="resetMk" tabindex="-1">
     <div class="modal-dialog modal-dialog-centered"><div class="modal-content">

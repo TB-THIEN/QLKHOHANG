@@ -10,9 +10,11 @@ using System.Data;
 using Dapper;
 using Microsoft.Data.SqlClient;
 using System.Security.Claims;
+using System.Globalization;
 
 namespace QuanLyKhoWeb.Controllers
 {
+    [Authorize(Policy = "XemTonKho")]
     public class TonKhoController : Controller
     {
         private readonly DoAnQlkContext _context;
@@ -61,7 +63,23 @@ namespace QuanLyKhoWeb.Controllers
 
             var list = await q.OrderBy(s => s.SoLuong)
                 .Skip((trang - 1) * pageSize).Take(pageSize).ToListAsync();
+
+            ViewBag.TongNhap = await TongNhapAsync(list);
             return View(list);
+        }
+
+        // Danh sách và Excel chỉ tính phiếu đã hoàn tất.
+        private async Task<Dictionary<int, int>> TongNhapAsync(IEnumerable<SanPhamSku> list)
+        {
+            var ids = list.Select(s => s.MaSku).ToList();
+            return ids.Count == 0
+                ? new Dictionary<int, int>()
+                : await _context.ChiTietPhieuNhapKhos
+                    .Where(c => ids.Contains(c.MaSku)
+                        && c.MaPhieuNhapNavigation.TrangThai == "COMPLETED")
+                    .GroupBy(c => c.MaSku)
+                    .Select(g => new { MaSku = g.Key, Tong = g.Sum(x => x.SoLuongThucNhan) })
+                    .ToDictionaryAsync(x => x.MaSku, x => x.Tong);
         }
 
         // Xem trước khi quét: trả tên + hình (chưa +tồn)
@@ -108,13 +126,15 @@ namespace QuanLyKhoWeb.Controllers
         // Xuất báo cáo tồn kho ra Excel (.xlsx) theo bộ lọc hiện tại.
         // Cấu trúc: khối tổng quan (KPI) -> bảng chi tiết có cột trạng thái tồn
         // -> dòng tổng cộng -> tổng hợp theo trạng thái -> ô chữ ký.
+        [Authorize(Policy = "XuatBaoCaoTonKho")]
         public async Task<IActionResult> XuatExcel(string loc = "TATCA")
         {
             var (list, nhanLoc) = await LayTonKhoAsync(loc);
+            var tongNhap = await TongNhapAsync(list);
             var vi = ExcelReportBuilder.Vi;
 
             var b = new ExcelReportBuilder(
-                new double[] { 5, 19, 27, 15, 13, 13, 12, 11, 10, 30 },
+                new double[] { 5, 19, 27, 15, 13, 13, 12, 11, 11, 10, 30 },
                 "cái")
             {
                 TenSheet = "TonKho_" + DateTime.Today.ToString("yyyyMMdd")
@@ -161,7 +181,7 @@ namespace QuanLyKhoWeb.Controllers
             b.Header(new[]
             {
                 "STT", "Mã SKU", "Tên sản phẩm", "Danh mục", "Nhãn hiệu",
-                "Giá tiền", "Giá trị tồn", "Tồn kho", "Trạng thái", "Vị trí kệ"
+                "Giá tiền", "Giá trị tồn", "Tồn kho", "Đã nhập", "Trạng thái", "Vị trí kệ"
             });
 
             int stt = 1;
@@ -184,8 +204,9 @@ namespace QuanLyKhoWeb.Controllers
                     [5] = ((double)s.GiaTien, OStyle.Money),
                     [6] = ((double)(s.GiaTien * s.SoLuong), OStyle.Money),
                     [7] = (s.SoLuong, OStyle.IntegerBold),
-                    [8] = (trangThai, OStyle.TextCenter),
-                    [9] = (vitri, OStyle.TextLeft)
+                    [8] = (tongNhap.GetValueOrDefault(s.MaSku), OStyle.Integer),
+                    [9] = (trangThai, OStyle.TextCenter),
+                    [10] = (vitri, OStyle.TextLeft)
                 });
             }
 
@@ -205,8 +226,9 @@ namespace QuanLyKhoWeb.Controllers
                     [5] = ("", OStyle.TotalNumber),
                     [6] = (tongGiaTri.ToString("N0", vi), OStyle.TotalNumber),
                     [7] = (tongTon.ToString("N0", vi), OStyle.TotalNumber),
-                    [8] = ("", OStyle.TotalCenter),
-                    [9] = ("", OStyle.TotalLeft)
+                    [8] = (tongNhap.Values.Sum(v => (long)v), OStyle.TotalNumber),
+                    [9] = ("", OStyle.TotalCenter),
+                    [10] = ("", OStyle.TotalLeft)
                 });
 
                 // ---- Tổng hợp theo trạng thái tồn ----
@@ -268,6 +290,7 @@ namespace QuanLyKhoWeb.Controllers
         }
 
         // Xuất danh sách phiếu nhập ra Excel (.xlsx), có thể kèm chi tiết từng dòng hàng
+        [Authorize(Policy = "XuatBaoCaoTonKho")]
         public async Task<IActionResult> XuatExcelPhieuNhap(string? search, int? id = null)
         {
             var vi = ExcelReportBuilder.Vi;
@@ -281,7 +304,7 @@ namespace QuanLyKhoWeb.Controllers
                     .FirstOrDefaultAsync(x => x.MaPhieuNhap == maPhieu);
                 if (p == null) return NotFound();
 
-                var b = new ExcelReportBuilder(new[] { 5.0, 16, 24, 13, 9, 9, 12, 13 }, "VNĐ")
+                var b = new ExcelReportBuilder(new[] { 8.0, 27, 34, 16, 16, 18 }, "VNĐ")
                 {
                     TenSheet = p.MaCodePhieuNhap.Replace("-", "_")
                 };
@@ -292,7 +315,7 @@ namespace QuanLyKhoWeb.Controllers
                     ("Ngày nhập", p.NgayNhap?.ToString("HH:mm 'ngày' dd/MM/yyyy", vi) ?? "—"),
                     ("Trạng thái", TrangThaiPhieu(p.TrangThai)));
 
-                b.Header(new[] { "STT", "Mã SKU", "Tên sản phẩm", "SL kế hoạch", "SL thực nhận", "Đơn giá nhập", "Thành tiền", "" });
+                b.Header(new[] { "STT", "Mã SKU", "Tên sản phẩm", "Số lượng nhận", "Đơn giá nhập", "Thành tiền" });
 
                 int stt = 1;
                 decimal tongTien = 0;
@@ -305,11 +328,9 @@ namespace QuanLyKhoWeb.Controllers
                         [0] = (stt++, OStyle.Integer),
                         [1] = (c.MaSkuNavigation?.MaCodeSku ?? "—", OStyle.TextCenter),
                         [2] = (c.MaSkuNavigation?.MaMauSanPhamNavigation?.TenSanPham ?? "—", OStyle.TextLeft),
-                        [3] = (c.SoLuongKeHoach.ToString("N0", vi), OStyle.TextCenter),
-                        [4] = (c.SoLuongThucNhan.ToString("N0", vi), OStyle.NumberBold),
-                        [5] = ((c.DonGiaNhap ?? 0).ToString("N0", vi), OStyle.Number),
-                        [6] = (thanhTien.ToString("N0", vi), OStyle.Number),
-                        [7] = ("", OStyle.Normal)
+                        [3] = (c.SoLuongThucNhan, OStyle.NumberBold),
+                        [4] = (c.DonGiaNhap ?? 0, OStyle.Number),
+                        [5] = (thanhTien, OStyle.Number)
                     });
                 }
 
@@ -318,11 +339,9 @@ namespace QuanLyKhoWeb.Controllers
                     [0] = ("TỔNG CỘNG", OStyle.TotalCenter),
                     [1] = ($"{p.ChiTietPhieuNhapKhos.Count} dòng", OStyle.TotalCenter),
                     [2] = ("", OStyle.TotalLeft),
-                    [3] = (p.ChiTietPhieuNhapKhos.Sum(c => c.SoLuongKeHoach).ToString("N0", vi), OStyle.TotalCenter),
-                    [4] = (p.ChiTietPhieuNhapKhos.Sum(c => c.SoLuongThucNhan).ToString("N0", vi), OStyle.TotalNumber),
-                    [5] = ("", OStyle.TotalNumber),
-                    [6] = ((p.TongTienHang ?? tongTien).ToString("N0", vi), OStyle.TotalNumber),
-                    [7] = ("", OStyle.TotalLeft)
+                    [3] = (p.ChiTietPhieuNhapKhos.Sum(c => c.SoLuongThucNhan), OStyle.TotalNumber),
+                    [4] = ("", OStyle.TotalNumber),
+                    [5] = (p.TongTienHang ?? tongTien, OStyle.TotalNumber)
                 });
 
                 b.ChuKy(benPhai: "THỦ KHO");
@@ -458,6 +477,7 @@ namespace QuanLyKhoWeb.Controllers
 
         // Tìm SKU để thêm vào phiếu (kèm tồn hiện tại).
         // Không nhập gì -> trả tối đa 60 món để lướt chọn; có từ khóa -> 10 gợi ý khớp nhất
+        [Authorize(Policy = "DuocNhapKho")]
         public async Task<IActionResult> TimSku(string term)
         {
             var layBaoNhieu = string.IsNullOrEmpty(term) ? 60 : 10;
@@ -472,14 +492,17 @@ namespace QuanLyKhoWeb.Controllers
                     s.MaSku,
                     s.MaCodeSku,
                     ten = s.MaMauSanPhamNavigation.TenSanPham,
-                    ton = s.SoLuong
+                    ton = s.SoLuong,
+                    // Giá vốn là đơn giá nhập cố định của SKU; giá bán ra được sửa trong phiếu.
+                    giaVon = s.GiaVon,
+                    giaTien = s.GiaTien
                 }).ToListAsync();
             return Json(list);
         }
 
         [HttpPost, Authorize(Policy = "DuocNhapKho"), ValidateAntiForgeryToken]
         public async Task<IActionResult> TaoPhieu(int? maNhaCungCap, string? ghiChu,
-            List<int> MaSkus, List<int> SoLuongKeHoaches, List<int> SoLuongThucNhans, List<decimal> DonGiaNhaps,
+            List<int> MaSkus, List<int> SoLuongThucNhans, List<string>? GiaBans,
             bool luuNhap = false)
         {
             ViewBag.Nccs = await _context.NhaCungCaps
@@ -497,11 +520,16 @@ namespace QuanLyKhoWeb.Controllers
                 ModelState.AddModelError(string.Empty, "Vui lòng thêm ít nhất 1 sản phẩm vào phiếu.");
                 return View();
             }
-            // Ô số lượng/đơn giá nhập chữ/số thập phân sai chỗ -> báo tiếng Việt
-            // thay vì lặng lẽ lấy số mặc định
-            QuanLyKhoWeb.Services.KiemTraDauVao.BaoLoiSoNguyen(ModelState, "SoLuongKeHoaches",
-                "Số lượng phải là số nguyên lớn hơn hoặc bằng 0 (không nhập chữ hay số thập phân).",
-                "SoLuongKeHoaches", "SoLuongThucNhans", "MaSkus");
+            // Ô số lượng nhập chữ/số thập phân sai chỗ -> báo tiếng Việt
+            // thay vì lặng lẽ lấy số mặc định.
+            QuanLyKhoWeb.Services.KiemTraDauVao.BaoLoiSoNguyen(ModelState, "SoLuongThucNhans",
+                "Số lượng nhận phải là số nguyên lớn hơn 0.",
+                "SoLuongThucNhans", "MaSkus");
+            if (SoLuongThucNhans == null || SoLuongThucNhans.Count != MaSkus.Count || SoLuongThucNhans.Any(sl => sl <= 0))
+                ModelState.AddModelError("SoLuongThucNhans", "Mỗi dòng hàng cần số lượng nhận lớn hơn 0.");
+            if (MaSkus.Distinct().Count() != MaSkus.Count || (GiaBans?.Count > 0 && GiaBans.Count != MaSkus.Count))
+                ModelState.AddModelError(string.Empty, "Có mã SKU trùng hoặc thiếu giá bán. Vui lòng kiểm tra các dòng hàng.");
+            if (!ModelState.IsValid || SoLuongThucNhans == null) return View();
 
             var maNguoi = int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var uid) ? uid : (int?)null;
             var maCode = await SinhMaPhieu();
@@ -515,31 +543,55 @@ namespace QuanLyKhoWeb.Controllers
                 GhiChu = string.IsNullOrWhiteSpace(ghiChu) ? null : ghiChu.Trim(),
                 NgayTao = DateTime.Now
             };
+
+            // Đọc giá vốn của toàn bộ phiếu từ SKU trong một truy vấn.
+            var sanPhams = await _context.SanPhamSkus.Where(s => MaSkus.Contains(s.MaSku))
+                .ToDictionaryAsync(s => s.MaSku);
             for (int i = 0; i < MaSkus.Count; i++)
             {
-                var slKh = (SoLuongKeHoaches != null && i < SoLuongKeHoaches.Count) ? SoLuongKeHoaches[i] : 0;
-                var slTn = (SoLuongThucNhans != null && i < SoLuongThucNhans.Count) ? SoLuongThucNhans[i] : slKh;
-                var dg = (DonGiaNhaps != null && i < DonGiaNhaps.Count) ? DonGiaNhaps[i] : 0;
-                if (slKh < 0) slKh = 0;
-                if (slTn < 0) slTn = 0;
-                if (dg < 0) dg = 0;
-                if (!await _context.SanPhamSkus.AnyAsync(s => s.MaSku == MaSkus[i])) continue;
+                var slNhan = SoLuongThucNhans[i];
+
+                if (!sanPhams.TryGetValue(MaSkus[i], out var sku))
+                {
+                    ModelState.AddModelError(string.Empty, "Sản phẩm không còn tồn tại. Vui lòng kiểm tra lại phiếu.");
+                    return View();
+                }
+
+                var giaVon = sku.GiaVon < 0 ? 0 : sku.GiaVon;
+                var giaBan = sku.GiaTien;
+
+                if (GiaBans != null && i < GiaBans.Count && !string.IsNullOrWhiteSpace(GiaBans[i]))
+                {
+                    var gia = GiaBans[i].Trim();
+                    if (gia.Any(c => !char.IsAsciiDigit(c) && c is not ('.' or ',')) ||
+                        !decimal.TryParse(gia.Replace(".", "").Replace(",", ""), NumberStyles.None, CultureInfo.InvariantCulture, out giaBan))
+                    {
+                        ModelState.AddModelError("GiaBans", "Giá bán ra phải là số tiền hợp lệ, không âm.");
+                        return View();
+                    }
+                }
+                if (giaBan < giaVon)
+                {
+                    ModelState.AddModelError("GiaBans",
+                        $"Giá bán của {sku.MaCodeSku} không được thấp hơn giá vốn {giaVon:N0} đ.");
+                    return View();
+                }
+
+                // Giá bán ra do người lập phiếu sửa; giá vốn giữ nguyên.
+                if (sku.GiaTien != giaBan) sku.GiaTien = giaBan;
+
                 phieu.ChiTietPhieuNhapKhos.Add(new ChiTietPhieuNhapKho
                 {
-                    MaSku = MaSkus[i],
-                    SoLuongKeHoach = slKh,
-                    SoLuongThucNhan = slTn,
-                    DonGiaNhap = dg
+                    MaSku = sku.MaSku,
+                    // Một ô số lượng duy nhất: dùng luôn làm số kế hoạch để báo cáo cũ vẫn đọc được.
+                    SoLuongKeHoach = slNhan,
+                    SoLuongThucNhan = slNhan,
+                    DonGiaNhap = giaVon
+                    // ThanhTien là cột computed trong DB, EF tự đọc lại sau khi lưu.
                 });
             }
-            if (!phieu.ChiTietPhieuNhapKhos.Any())
-            {
-                ModelState.AddModelError(string.Empty, "Không có dòng hàng hợp lệ.");
-                return View();
-            }
-            if (!phieu.ChiTietPhieuNhapKhos.Any(ct => ct.SoLuongThucNhan > 0) && !luuNhap)
-                ModelState.AddModelError(string.Empty, "Vui lòng nhập số lượng thực nhận lớn hơn 0 cho ít nhất 1 sản phẩm.");
-            if (!ModelState.IsValid) return View();
+
+            phieu.TongTienHang = phieu.ChiTietPhieuNhapKhos.Sum(ct => ct.SoLuongThucNhan * (ct.DonGiaNhap ?? 0));
 
             // Ghi phiếu + cộng tồn trong CÙNG transaction: lỗi giữa chừng thì
             // không còn phiếu PENDING mồ côi.
@@ -578,7 +630,7 @@ namespace QuanLyKhoWeb.Controllers
         }
 
         // Hoàn tất: +tồn theo số thực nhận, ghi log NHAP_KHO (qua SP).
-        // Chỉ dùng cho phiếu nháp cũ/lỗi cộng tồn; phiếu tạo mới đã tự hoàn tất.
+        // Dùng cho phiếu lưu nháp thủ công hoặc tạo từ trợ lý.
         [HttpPost, Authorize(Policy = "DuocNhapKho"), ValidateAntiForgeryToken]
         public async Task<IActionResult> HoanTatPhieu(int id)
         {

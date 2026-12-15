@@ -15,6 +15,7 @@ using System.Text;
 
 namespace QuanLyKhoWeb.Controllers
 {
+    [Authorize(Policy = "XemSanPham")]
     public class SanPhamController : Controller
     {
         private readonly DoAnQlkContext _context;
@@ -111,6 +112,12 @@ namespace QuanLyKhoWeb.Controllers
                 .FirstOrDefaultAsync(x => x.MaSku == id);
             if (s == null) return NotFound();
             ViewBag.DsAnh = await LayDanhSachAnhAsync(s.MaMauSanPham);
+
+            // Tổng số lượng đã nhập của SKU này (chỉ tính phiếu đã hoàn tất).
+            ViewBag.TongNhap = await _context.ChiTietPhieuNhapKhos
+                .Where(c => c.MaSku == id && c.MaPhieuNhapNavigation.TrangThai == "COMPLETED")
+                .SumAsync(c => (int?)c.SoLuongThucNhan) ?? 0;
+
             return View(s);
         }
 

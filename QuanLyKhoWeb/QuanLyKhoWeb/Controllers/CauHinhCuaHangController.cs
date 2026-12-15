@@ -9,7 +9,7 @@ namespace QuanLyKhoWeb.Controllers
 {
     // Cấu hình cửa hàng: thông tin "người bán" in trên hóa đơn điện tử và phiếu giao hàng.
     // Bảng chỉ có 1 dòng (ma_cau_hinh = 1) nên chỉ có màn hình sửa, không có thêm/xóa.
-    [Authorize(Policy = "SuaCauHinhCuaHang")]
+    [Authorize(Policy = "XemCauHinhCuaHang")]
     public class CauHinhCuaHangController : Controller
     {
         // Logo: 1 ảnh duy nhất, tối đa 5MB (giống giới hạn ảnh sản phẩm).
@@ -56,7 +56,7 @@ namespace QuanLyKhoWeb.Controllers
             return View(ch);
         }
 
-        [HttpPost, ValidateAntiForgeryToken]
+        [HttpPost, ValidateAntiForgeryToken, Authorize(Policy = "SuaCauHinhCuaHang")]
         public async Task<IActionResult> Edit(CauHinhCuaHang vm, IFormFile? LogoFile, bool XoaLogo)
         {
             var hienTai = await LayCauHinhAsync();

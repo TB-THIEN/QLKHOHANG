@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using System.Security.Claims;
+using QuanLyKhoWeb.Authorization;
 using QuanLyKhoWeb.Models.ViewModels;
 using QuanLyKhoWeb.Services;
 using QuanLyKhoWeb.Services.Interfaces;
@@ -13,15 +14,18 @@ namespace QuanLyKhoWeb.Controllers
     public class AccountController : Controller
     {
         private readonly INguoiDungService _nguoiDungService;
+        private readonly IPhanQuyenService _phanQuyen;
         private readonly BaoVeDangNhap _baoVeDangNhap;
         private readonly ILogger<AccountController> _nhatKy;
 
         public AccountController(
             INguoiDungService nguoiDungService,
+            IPhanQuyenService phanQuyen,
             BaoVeDangNhap baoVeDangNhap,
             ILogger<AccountController> nhatKy)
         {
             _nguoiDungService = nguoiDungService;
+            _phanQuyen = phanQuyen;
             _baoVeDangNhap = baoVeDangNhap;
             _nhatKy = nhatKy;
         }
@@ -60,15 +64,22 @@ namespace QuanLyKhoWeb.Controllers
                 // Tên đăng nhập dùng cho audit (created_user/updated_user).
                 new Claim("TenDangNhap", nd.TenDangNhap),
                 new Claim("VaiTro", nd.MaVaiTroNavigation.TenVaiTro),
-                new Claim("CoQuyenHuyDon", nd.MaVaiTroNavigation.CoQuyenHuyDon.ToString()),
+                new Claim("PhaiDoiMatKhau", nd.PhaiDoiMatKhau.ToString()),
                 new Claim("GiaoHang", nd.MaVaiTroNavigation.GiaoHang.ToString())
             };
+
+            // Nạp quyền động của vai trò (kể cả vai trò phụ) vào cookie.
+            // Cookie được đối chiếu với quyền hiện tại ở các yêu cầu sau.
+            var dsQuyen = await _phanQuyen.LayQuyenAsync(nd.MaNguoiDung);
+            claims.AddRange(dsQuyen.Select(q => new Claim(QuyenNguoiDung.ClaimQuyen, q)));
 
             var identity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);
             await HttpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, new ClaimsPrincipal(identity));
             // Nhân viên mới được cấp tài khoản phải đổi mật khẩu trước
             if (nd.PhaiDoiMatKhau)
                 return RedirectToAction("DoiMatKhau", "NhanVien");
+            if (!dsQuyen.Contains("tong_quan.xem"))
+                return RedirectToAction("ThongTinCaNhan", "NhanVien");
             return RedirectToAction("Index", "TongQuan");
         }
 
