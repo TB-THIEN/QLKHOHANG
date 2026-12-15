@@ -27,9 +27,20 @@ namespace QuanLyKhoWeb.Controllers
 
             // Gợi ý cũng phải theo quyền: không trả dữ liệu của trang người dùng không mở được
             var khoaTrang = (trang ?? "").ToLowerInvariant();
-            if (khoaTrang == "baocao" && !QuanLyKhoWeb.Authorization.QuyenNguoiDung.XemBaoCao(User))
-                return Json(Array.Empty<GoiYTimKiemVm>());
-            if (khoaTrang == "nhanvien" && !QuanLyKhoWeb.Authorization.QuyenNguoiDung.QuanLyNhanVien(User))
+            var duocXem = khoaTrang switch
+            {
+                "baocao" => QuyenNguoiDung.XemBaoCao(User) && QuyenNguoiDung.CoQuyen(User, "don_hang.xem"),
+                "nhanvien" => QuyenNguoiDung.QuanLyNhanVien(User),
+                "tongquan" => QuyenNguoiDung.CoQuyen(User, "tong_quan.xem") && QuyenNguoiDung.CoQuyen(User, "don_hang.xem"),
+                "donhang" or "vanchuyen" => QuyenNguoiDung.CoQuyen(User, "don_hang.xem"),
+                "tonkho" or "phieunhap" => QuyenNguoiDung.XemTonKho(User),
+                "sanpham" => QuyenNguoiDung.CoQuyen(User, "san_pham.xem"),
+                "ncc" => QuyenNguoiDung.CoQuyen(User, "nha_cung_cap.xem"),
+                "khuhang" => QuyenNguoiDung.CoQuyen(User, "khu_hang.xem"),
+                "khuyenmai" => QuyenNguoiDung.CoQuyen(User, "khuyen_mai.xem"),
+                _ => false
+            };
+            if (!duocXem)
                 return Json(Array.Empty<GoiYTimKiemVm>());
 
             var kq = new List<GoiYTimKiemVm>();
@@ -56,7 +67,7 @@ namespace QuanLyKhoWeb.Controllers
                     {
                         var toi = toiLaAi;
                         qDon = toi.HasValue
-                            ? qDon.Where(d => d.VanDon != null && d.VanDon.MaNhanVienGiaoHang == toi.Value)
+                            ? qDon.Where(d => d.TrangThai != "CHO_XAC_NHAN" && d.VanDon != null && d.VanDon.MaNhanVienGiaoHang == toi.Value)
                             : qDon.Where(d => false);
                     }
                     var rows = await qDon
@@ -191,7 +202,7 @@ namespace QuanLyKhoWeb.Controllers
                     {
                         var toi = toiLaAi;
                         qVd = toi.HasValue
-                            ? qVd.Where(v => v.MaNhanVienGiaoHang == toi.Value)
+                            ? qVd.Where(v => v.MaNhanVienGiaoHang == toi.Value && v.MaDonHangNavigation.TrangThai != "CHO_XAC_NHAN" && v.MaDonHangNavigation.TrangThai != "CANCELLED")
                             : qVd.Where(v => false);
                     }
                     var rows = await qVd

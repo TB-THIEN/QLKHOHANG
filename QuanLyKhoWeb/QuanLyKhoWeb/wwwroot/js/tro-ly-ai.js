@@ -20,7 +20,13 @@
   var nutGui = document.getElementById('troLyGui');
   var nutDung = document.getElementById('troLyDung');
   var ghiChuChan = document.getElementById('troLyGhiChu');
+  var nutTep = document.getElementById('troLyTepNut');
+  var oTep = document.getElementById('troLyTep');
+  var khungTep = document.getElementById('troLyTepDs');
   var GHI_CHU_MAC_DINH = ghiChuChan ? ghiChuChan.textContent : '';
+
+  // Tệp đã được máy chủ đọc xong: { id, ten, soKyTu }. Chỉ id được gửi kèm câu hỏi.
+  var tepDaTai = [];
 
   // Chưa cấu hình khóa API: vẫn mở được khung nhưng báo rõ thay vì gọi mạng.
   var daCauHinh = goc.getAttribute('data-da-cau-hinh') === 'true';
@@ -71,11 +77,167 @@
     if (el) el.remove();
   }
 
+  // ---------------- Tệp đính kèm ----------------
+
+  function veTepDaChon() {
+    if (!khungTep) return;
+    khungTep.textContent = '';
+
+    tepDaTai.forEach(function (t, chiSo) {
+      var chip = document.createElement('span');
+      chip.className = 'tro-ly-tep' + (t.loi ? ' tro-ly-tep--loi' : '');
+
+      var icon = document.createElement('i');
+      icon.className = t.loi ? 'bi bi-exclamation-circle' : 'bi bi-file-earmark-text';
+      icon.setAttribute('aria-hidden', 'true');
+      chip.appendChild(icon);
+
+      var ten = document.createElement('span');
+      ten.textContent = t.ten || 'Tệp';
+      ten.title = t.ten || '';
+      chip.appendChild(ten);
+
+      if (t.loi) {
+        var loi = document.createElement('small');
+        loi.textContent = t.loi;
+        chip.appendChild(loi);
+      } else if (t.soKyTu) {
+        var so = document.createElement('small');
+        so.textContent = t.biCat ? 'Chỉ đọc 30.000 ký tự đầu' : t.soKyTu.toLocaleString('vi-VN') + ' ký tự';
+        chip.appendChild(so);
+      }
+
+      var nutXoa = document.createElement('button');
+      nutXoa.type = 'button';
+      nutXoa.setAttribute('aria-label', 'Bỏ tệp ' + (t.ten || ''));
+      var x = document.createElement('i');
+      x.className = 'bi bi-x-lg';
+      x.setAttribute('aria-hidden', 'true');
+      nutXoa.appendChild(x);
+      nutXoa.addEventListener('click', function () {
+        tepDaTai.splice(chiSo, 1);
+        veTepDaChon();
+      });
+      chip.appendChild(nutXoa);
+
+      khungTep.appendChild(chip);
+    });
+  }
+
+  function taiTepLen(danhSach) {
+    if (!danhSach || !danhSach.length) return;
+
+    var conLai = 3 - tepDaTai.filter(function (t) { return !t.loi; }).length;
+    if (danhSach.length > conLai) {
+      themLoi('Mỗi lần chỉ đính kèm tối đa 3 tệp. Bạn bỏ bớt tệp cũ rồi thử lại.');
+      return;
+    }
+
+    var gui = [];
+    for (var i = 0; i < danhSach.length && gui.length < conLai; i++) {
+      var f = danhSach[i];
+      if (!f) continue;
+      if (f.size > 15 * 1024 * 1024) {
+        tepDaTai.push({ ten: f.name, loi: 'Tệp lớn hơn 15 MB' });
+        continue;
+      }
+      gui.push(f);
+    }
+    veTepDaChon();
+    if (!gui.length) return;
+
+    var fd = new FormData();
+    gui.forEach(function (f) { fd.append('teps', f); });
+
+    nutTep.disabled = true;
+    nutGui.disabled = true;
+    if (ghiChuChan) ghiChuChan.textContent = 'Đang đọc tệp...';
+
+    fetch('/TroLy/TaiTep', {
+      method: 'POST',
+      headers: { 'RequestVerificationToken': layToken() },
+      body: fd
+    }).then(function (res) {
+      if (res.status === 401 || res.status === 403) {
+        return { thanhCong: false, loi: 'Phiên đăng nhập đã hết hạn hoặc bạn không có quyền dùng trợ lý.' };
+      }
+      if (!res.ok) {
+        return { thanhCong: false, loi: 'Máy chủ trả về lỗi (' + res.status + ').' };
+      }
+      return res.json();
+    }).then(function (kq) {
+      nutTep.disabled = false;
+      nutGui.disabled = false;
+      if (ghiChuChan) ghiChuChan.textContent = GHI_CHU_MAC_DINH;
+
+      if (!kq || !kq.tep) {
+        themLoi((kq && kq.loi) || 'Không đọc được tệp. Vui lòng thử lại.');
+        return;
+      }
+
+      var coTepOk = false;
+      kq.tep.forEach(function (t) {
+        if (t.loi) {
+          tepDaTai.push({ ten: t.ten, loi: t.loi });
+        } else {
+          tepDaTai.push({ id: t.id, ten: t.ten, soKyTu: t.soKyTu, biCat: t.biCat });
+          coTepOk = true;
+        }
+      });
+      veTepDaChon();
+
+      if (coTepOk) {
+        var tenTep = kq.tep.filter(function (t) { return !t.loi; })
+          .map(function (t) { return t.ten; }).join(', ');
+        themBong('tro-ly', 'Đã đọc: ' + tenTep + '. Khi bạn gửi câu hỏi, phần văn bản trích xuất sẽ được gửi tới Gemini. Bỏ tệp khi bạn không cần dùng nữa.');
+      }
+      if (kq.loi) themLoi(kq.loi);
+    }).catch(function () {
+      nutTep.disabled = false;
+      nutGui.disabled = false;
+      if (ghiChuChan) ghiChuChan.textContent = GHI_CHU_MAC_DINH;
+      themLoi('Không tải được tệp lên máy chủ. Kiểm tra kết nối rồi thử lại.');
+    });
+  }
+
+  // Nút tải báo cáo / mở phiếu do máy chủ trả về.
+  function veTepKetQua(danhSach) {
+    if (!danhSach || !danhSach.length) return;
+
+    var hop = document.createElement('div');
+    hop.className = 'tro-ly-tep-links';
+
+    danhSach.forEach(function (t) {
+      if (!t || !t.duongDan) return;
+      var a = document.createElement('a');
+      a.className = 'tro-ly-tep-link';
+      a.href = t.duongDan;
+      a.target = '_blank';
+      a.rel = 'noopener';
+
+      var icon = document.createElement('i');
+      icon.className = 'bi bi-download';
+      icon.setAttribute('aria-hidden', 'true');
+      a.appendChild(icon);
+
+      var ten = document.createElement('span');
+      ten.textContent = t.ten || 'Tải về';
+      a.appendChild(ten);
+
+      hop.appendChild(a);
+    });
+
+    if (!hop.children.length) return;
+    than.appendChild(hop);
+    cuonXuongCuoi();
+  }
+
   // Khi trợ lý đang chạy: ô nhập bị khoá, nút Gửi đổi thành nút Tạm dừng.
   // Người dùng vẫn thấy được nút dừng nên không bị "treo" khi AI trả lời chậm.
   function khoaNhap(khoa) {
     dangBan = khoa;
     oNhap.disabled = khoa;
+    if (nutTep) nutTep.disabled = khoa;
 
     nutGui.hidden = khoa;
     nutGui.disabled = khoa;
@@ -196,16 +358,17 @@
 
     nutXacNhan.addEventListener('click', function () {
       khoaThe();
-      ghiChu.textContent = 'Đang tạo nhân viên…';
+      ghiChu.textContent = 'Đang hoàn tất…';
       goiApi('/TroLy/XacNhan', { id: hanhDong.id }).then(function (kq) {
         if (!kq || !kq.thanhCong) {
           ghiChu.textContent = 'Không hoàn tất được.';
-          themLoi((kq && kq.loi) || 'Không tạo được nhân viên.');
+          themLoi((kq && kq.loi) || 'Không hoàn tất được thao tác này.');
           return;
         }
 
         ghiChu.textContent = 'Đã hoàn tất.';
-        themBong('tro-ly', kq.traLoi || 'Đã tạo nhân viên.');
+        themBong('tro-ly', kq.traLoi || 'Đã hoàn tất.');
+        veTepKetQua(kq.tep);
 
         // Mật khẩu do quản lý đặt chỉ có trong đúng phản hồi này nên phải hiện ngay.
         if (kq.matKhau) {
@@ -241,15 +404,17 @@
   }
 
   function guiTinNhan() {
-    if (dangBan) return;
+    if (dangBan || nutGui.disabled) return;
     var noiDung = oNhap.value.trim();
-    if (!noiDung) return;
+    var coTep = tepDaTai.some(function (t) { return t.id; });
+    if (!noiDung && !coTep) return;
     if (!daCauHinh) {
       themLoi('Trợ lý chưa được cấu hình khóa API nên chưa dùng được.');
       return;
     }
 
-    themBong('nguoi', noiDung);
+    var noiDungGui = noiDung || 'Hãy đọc tệp đính kèm và tóm tắt nội dung chính.';
+    themBong('nguoi', noiDungGui);
     oNhap.value = '';
     oNhap.style.height = 'auto';
     khoaNhap(true);
@@ -258,7 +423,9 @@
     var lichSuGui = lichSu.slice(-10);
     boHuy = typeof AbortController !== 'undefined' ? new AbortController() : null;
 
-    goiApi('/TroLy/Hoi', { tinNhan: noiDung, lichSu: lichSuGui },
+    var tepIds = tepDaTai.filter(function (t) { return t.id; }).map(function (t) { return t.id; });
+
+    goiApi('/TroLy/Hoi', { tinNhan: noiDungGui, lichSu: lichSuGui, tepIds: tepIds },
       boHuy ? boHuy.signal : undefined).then(function (kq) {
       xoaDangGo();
       boHuy = null;
@@ -268,7 +435,7 @@
         themBong('tro-ly', 'Đã tạm dừng theo yêu cầu của bạn. Bạn có thể sửa lại yêu cầu rồi gửi tiếp.');
         // Trả lại nội dung vừa gõ để người dùng chỉnh sửa thay vì phải nhập lại từ đầu.
         if (!oNhap.value) {
-          oNhap.value = noiDung;
+          oNhap.value = noiDungGui;
           oNhap.style.height = 'auto';
           oNhap.style.height = Math.min(oNhap.scrollHeight, 110) + 'px';
         }
@@ -282,9 +449,10 @@
 
       if (kq.traLoi) themBong('tro-ly', kq.traLoi);
       if (kq.hanhDong) veTheHanhDong(kq.hanhDong);
+      veTepKetQua(kq.tep);
 
       // Chỉ đưa vào lịch sử khi thành công, tránh làm nhiễu ngữ cảnh sau này.
-      lichSu.push({ vaiTro: 'nguoi_dung', noiDung: noiDung });
+      lichSu.push({ vaiTro: 'nguoi_dung', noiDung: noiDungGui });
       if (kq.traLoi) lichSu.push({ vaiTro: 'tro_ly', noiDung: kq.traLoi });
       if (lichSu.length > 20) lichSu = lichSu.slice(-20);
     });
@@ -300,8 +468,7 @@
         themLoi('Trợ lý chưa được cấu hình khóa API. Quản trị viên cần chạy lệnh '
           + 'dotnet user-secrets set "Ai:ApiKey" "<khóa>" rồi khởi động lại ứng dụng.');
       } else {
-        themBong('tro-ly', 'Chào bạn, mình là trợ lý của Sổ Kho. '
-          + 'Bạn có thể nhờ mình thêm nhân viên mới hoặc tra cứu nhân viên.');
+        themBong('tro-ly', 'Chào bạn! Bạn có thể hỏi cách sử dụng ứng dụng hoặc đính kèm Word, Excel, PDF để mình đọc và tóm tắt.');
         veGoiY();
       }
     }
@@ -316,11 +483,13 @@
   function veGoiY() {
     var hop = document.createElement('div');
     hop.className = 'tro-ly-goiy';
-    var goiY = [
-      'Thêm nhân viên Nguyễn Văn A, đăng nhập nva, mật khẩu Abc@1234, vai trò Nhân viên kho',
-      'Tìm nhân viên tên Hùng',
-      'Có những vai trò nào?'
-    ];
+    var goiY = [];
+    if (goc.dataset.ton === 'true') goiY.push('Tồn kho sắp hết');
+    if (goc.dataset.don === 'true') goiY.push('Đơn hàng nào đang chờ giao?');
+    if (goc.dataset.nhap === 'true') goiY.push('Đọc tệp đính kèm và lập phiếu nhập giúp tôi');
+    if (goc.dataset.xuatKho === 'true') goiY.push('Xuất báo cáo tồn kho ra Excel');
+    if (goc.dataset.xuatBan === 'true') goiY.push('Xuất báo cáo doanh thu tháng này');
+    if (!goiY.length) goiY.push('Hướng dẫn cách đổi mật khẩu');
     goiY.forEach(function (chu) {
       var nut = document.createElement('button');
       nut.type = 'button';
@@ -339,6 +508,18 @@
   // --- Gắn sự kiện ---
   nutMo.addEventListener('click', moPanel);
   nutDong.addEventListener('click', dongPanel);
+
+  if (nutTep && oTep) {
+    nutTep.addEventListener('click', function () {
+      if (dangBan) return;
+      oTep.click();
+    });
+    oTep.addEventListener('change', function () {
+      taiTepLen(oTep.files);
+      // Xoá lựa chọn để chọn lại đúng tệp đó vẫn kích hoạt change.
+      oTep.value = '';
+    });
+  }
 
   panel.addEventListener('keydown', function (e) {
     if (e.key === 'Escape') dongPanel();

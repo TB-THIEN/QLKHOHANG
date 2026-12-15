@@ -293,6 +293,93 @@
   color: var(--kho-ink-3);
 }
 
+/* Tệp đã chọn/đã đọc, hiện thành chip phía trên ô nhập. */
+.tro-ly-tepds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.tro-ly-tepds:empty { display: none; }
+.tro-ly-tep {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 5px 6px 5px 10px;
+  border: 1px solid var(--kho-line-2);
+  border-radius: 999px;
+  background: var(--kho-paper-2);
+  font-size: var(--fs-xs);
+  color: var(--kho-ink-2);
+}
+.tro-ly-tep > span {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tro-ly-tep small { color: var(--kho-ink-3); }
+.tro-ly-tep button {
+  flex-shrink: 0;
+  border: 0;
+  background: transparent;
+  padding: 0 3px;
+  color: var(--kho-ink-3);
+  font-size: 12px;
+  cursor: pointer;
+  border-radius: 50%;
+}
+.tro-ly-tep button:hover { color: var(--kho-danger); }
+.tro-ly-tep--loi {
+  border-color: var(--kho-danger);
+  color: var(--kho-danger);
+}
+
+/* Nút đính kèm nằm bên trái ô nhập. */
+.tro-ly-attach {
+  flex-shrink: 0;
+  width: 40px; height: 40px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid var(--kho-line-2);
+  border-radius: var(--radius-sm);
+  background: var(--kho-surface);
+  color: var(--kho-ink-2);
+  font-size: 16px;
+  cursor: pointer;
+  transition: border-color .14s, color .14s;
+}
+.tro-ly-attach:hover:not(:disabled) { border-color: var(--kho-primary); color: var(--kho-primary); }
+.tro-ly-attach:disabled { opacity: .45; cursor: not-allowed; }
+
+/* Nút tải báo cáo / mở phiếu nhập trả kèm câu trả lời. */
+.tro-ly-tep-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0 2px;
+}
+.tro-ly-tep-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 12px;
+  border: 1px solid var(--kho-line-2);
+  border-radius: var(--radius-sm);
+  background: var(--kho-surface);
+  color: var(--kho-ink);
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  text-decoration: none;
+  transition: border-color .14s, color .14s, background .14s;
+}
+.tro-ly-tep-link:hover {
+  border-color: var(--kho-primary);
+  color: var(--kho-primary);
+  background: var(--kho-paper-2);
+}
+
 @media (max-width: 640px) {
   .tro-ly-launcher { right: 12px; bottom: 12px; padding: 10px 15px; }
   .tro-ly-panel {

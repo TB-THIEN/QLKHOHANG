@@ -28,9 +28,9 @@ namespace QuanLyKhoWeb.Controllers
             _nhanVienService = nhanVienService;
         }
 
-        // Danh sách nhân viên - chỉ Quản lý (policy ChiQuanLy).
+        // Quyền xem danh sách độc lập với quyền quản lý nhân viên.
         // Mặc định ẩn nhân viên nghỉ làm (không xóa); tick "Hiện NV nghỉ" để xem lại.
-        [Authorize(Policy = "ChiQuanLy")]
+        [Authorize(Policy = "XemNhanVien")]
         public async Task<IActionResult> Index(string? search, bool hienNghi = false)
         {
             ViewData["SearchValue"] = search;
@@ -47,7 +47,7 @@ namespace QuanLyKhoWeb.Controllers
             return View(list);
         }
 
-        [Authorize(Policy = "ChiQuanLy")]
+        [Authorize(Policy = "XemNhanVien")]
         public async Task<IActionResult> Details(int id)
         {
             var nv = await _context.NguoiDungs.Include(n => n.MaVaiTroNavigation)
@@ -75,7 +75,7 @@ namespace QuanLyKhoWeb.Controllers
 
         // Quản lý đặt lại mật khẩu cho nhân viên (quên MK / khóa cũ lộ):
         // hash mới + bắt đổi ở lần đăng nhập kế tiếp, có ghi nhật ký người thực hiện.
-        [HttpPost, Authorize(Policy = "ChiQuanLy"), ValidateAntiForgeryToken]
+        [HttpPost, Authorize(Policy = "SuaNhanVien"), ValidateAntiForgeryToken]
         public async Task<IActionResult> DatLaiMatKhau(int id, string matKhauMoi)
         {
             if (string.IsNullOrWhiteSpace(matKhauMoi) || matKhauMoi.Length < 6)
@@ -105,7 +105,7 @@ namespace QuanLyKhoWeb.Controllers
         // Quản lý sửa hồ sơ nhân viên (CCCD, ảnh thẻ, STK...) - qua sp_CapNhatNhanVien
         // để giữ nhật ký thay đổi + kiểm tra trùng email/CCCD (vai trò/trạng thái giữ
         // nguyên giá trị hiện tại; đổi vai trò/trạng thái vẫn làm ở DoiTrangThai)
-        [HttpGet, Authorize(Policy = "ChiQuanLy")]
+        [HttpGet, Authorize(Policy = "SuaNhanVien")]
         public async Task<IActionResult> Edit(int id)
         {
             var nv = await _context.NguoiDungs.FindAsync(id);
@@ -126,7 +126,7 @@ namespace QuanLyKhoWeb.Controllers
             });
         }
 
-        [HttpPost, Authorize(Policy = "ChiQuanLy"), ValidateAntiForgeryToken]
+        [HttpPost, Authorize(Policy = "SuaNhanVien"), ValidateAntiForgeryToken]
         public async Task<IActionResult> Edit(int id, NhanVienEditVm vm)
         {
             var nv = await _context.NguoiDungs.Include(n => n.MaVaiTroNavigation)
@@ -194,7 +194,7 @@ namespace QuanLyKhoWeb.Controllers
         // Vai trò gõ mới sẽ được SP tự tạo (giống lúc Thêm mới).
         // Hệ thống cho phép tối đa 2 tài khoản Quản lý đang hoạt động (trước đây chỉ 1).
         // Giới hạn được kiểm tra ở sp_TaoNhanVien / sp_CapNhatNhanVien.
-        [HttpPost, Authorize(Policy = "ChiQuanLy"), ValidateAntiForgeryToken]
+        [HttpPost, Authorize(Policy = "SuaNhanVien"), ValidateAntiForgeryToken]
         public async Task<IActionResult> DoiTrangThai(int id, bool trangThai, string? tenVaiTro, bool giaoHang = false)
         {
             var nv = await _context.NguoiDungs.Include(n => n.MaVaiTroNavigation).FirstOrDefaultAsync(n => n.MaNguoiDung == id);
@@ -268,7 +268,7 @@ namespace QuanLyKhoWeb.Controllers
             return RedirectToAction(nameof(Details), new { id });
         }
 
-        [Authorize(Policy = "ChiQuanLy")]
+        [Authorize(Policy = "SuaNhanVien")]
         public IActionResult Create()
         {
             // Combobox Vai trò load qua API GoiYVaiTro nên không cần ViewBag preload
@@ -278,7 +278,7 @@ namespace QuanLyKhoWeb.Controllers
         // Thêm mới nhân viên - qua sp_TaoNhanVien để có đủ: kiểm tra trùng tên đăng nhập/email,
         // email chỉ nhận @gmail.com, tự tạo vai trò mới nếu chưa có.
         // Quy tắc kiểm tra + gọi SP nằm trong INhanVienService (dùng chung với trợ lý AI).
-        [HttpPost, Authorize(Policy = "ChiQuanLy"), ValidateAntiForgeryToken]
+        [HttpPost, Authorize(Policy = "SuaNhanVien"), ValidateAntiForgeryToken]
         public async Task<IActionResult> Create(NhanVienCreateVm vm)
         {
             // Combobox Vai trò load qua API GoiYVaiTro nên không cần ViewBag preload
@@ -385,7 +385,7 @@ namespace QuanLyKhoWeb.Controllers
         // - term có chữ: lọc Contains để gợi ý; frontend giới hạn hiển thị 6 dòng + cuộn
         // Vai trò Quản lý có trong list để cấp được tài khoản quản lý thứ 2
         // (tối đa 2 quản lý đang hoạt động, kiểm tra ở sp_TaoNhanVien).
-        [Authorize(Policy = "ChiQuanLy")]
+        [Authorize(Policy = "SuaNhanVien")]
         public async Task<IActionResult> GoiYVaiTro(string? term)
         {
             var q = _context.VaiTros.AsQueryable();
@@ -401,7 +401,7 @@ namespace QuanLyKhoWeb.Controllers
         // Đã bỏ ô "Được nhận vận đơn" ở trang Thêm nhân viên (quyền suy ra từ tên vai trò)
         // nên API này không còn dùng. Giữ endpoint trả kết quả trung tính để không vỡ
         // client cũ đang gọi (nếu có) thay vì 404.
-        [Authorize(Policy = "ChiQuanLy")]
+        [Authorize(Policy = "SuaNhanVien")]
         public async Task<IActionResult> CoGiaoHang(string? tenVaiTro)
         {
             tenVaiTro = (tenVaiTro ?? string.Empty).Trim();
@@ -414,7 +414,7 @@ namespace QuanLyKhoWeb.Controllers
         }
 
         // API kiểm tra trùng tên đăng nhập (dùng cho cảnh báo realtime)
-        [Authorize(Policy = "ChiQuanLy")]
+        [Authorize(Policy = "SuaNhanVien")]
         public async Task<IActionResult> KiemTraTrungTen(string tenDangNhap)
         {
             var trung = await _context.NguoiDungs.AnyAsync(n => n.TenDangNhap == tenDangNhap);
@@ -556,7 +556,7 @@ namespace QuanLyKhoWeb.Controllers
             TempData["ThongBao"] = "Đổi mật khẩu thành công.";
 
             // Đổi lần đầu -> vào Tổng quan; đổi tự nguyện -> quay về Thông tin cá nhân
-            if (ViewBag.BatBuocDoi == true)
+            if (ViewBag.BatBuocDoi == true && Authorization.QuyenNguoiDung.CoQuyen(User, "tong_quan.xem"))
                 return RedirectToAction("Index", "TongQuan");
             return RedirectToAction(nameof(ThongTinCaNhan));
         }

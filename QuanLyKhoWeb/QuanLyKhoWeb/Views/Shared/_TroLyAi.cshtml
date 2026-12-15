@@ -1,8 +1,8 @@
 @using QuanLyKhoWeb.Authorization
 @inject Microsoft.Extensions.Options.IOptions<QuanLyKhoWeb.Services.Ai.AiCauHinh> CauHinhAi
 @{
-    // Chỉ Quản lý mới thấy trợ lý nhân sự (controller cũng chặn policy ChiQuanLy).
-    var duocDungTroLy = QuyenNguoiDung.QuanLyNhanVien(User);
+    // Chỉ gợi ý các thao tác được cấp cho phiên hiện tại.
+    var duocDungTroLy = QuyenNguoiDung.DungTroLyAi(User);
     var daCauHinh = CauHinhAi.Value.DaCauHinh;
 }
 @if (duocDungTroLy)
@@ -13,14 +13,19 @@
         <span class="tro-ly-cham" aria-hidden="true"></span>
     </button>
 
-    <div id="troLyAi" data-da-cau-hinh="@(daCauHinh ? "true" : "false")">
+    <div id="troLyAi" data-da-cau-hinh="@(daCauHinh ? "true" : "false")"
+         data-ton="@((QuyenNguoiDung.AiTraCuu(User) && QuyenNguoiDung.XemTonKho(User)).ToString().ToLowerInvariant())"
+         data-don="@((QuyenNguoiDung.AiTraCuu(User) && QuyenNguoiDung.CoQuyen(User, "don_hang.xem")).ToString().ToLowerInvariant())"
+         data-nhap="@QuyenNguoiDung.AiTaoPhieuNhap(User).ToString().ToLowerInvariant()"
+         data-xuat-kho="@((QuyenNguoiDung.AiXuatBaoCao(User) && QuyenNguoiDung.XuatBaoCaoTonKho(User)).ToString().ToLowerInvariant())"
+         data-xuat-ban="@((QuyenNguoiDung.AiXuatBaoCao(User) && QuyenNguoiDung.XuatBaoCao(User)).ToString().ToLowerInvariant())">
         <section class="tro-ly-panel" id="troLyPanel" role="dialog" aria-modal="false"
                  aria-labelledby="troLyTieuDe" hidden>
             <header class="tro-ly-head">
                 <span class="tro-ly-head__icon" aria-hidden="true"><i class="bi bi-stars"></i></span>
                 <div class="tro-ly-head__text">
-                    <div class="tro-ly-head__title" id="troLyTieuDe">Trợ lý nhân sự</div>
-                    <div class="tro-ly-head__sub">Thêm và tra cứu nhân viên bằng câu lệnh</div>
+                    <div class="tro-ly-head__title" id="troLyTieuDe">Trợ lý AI</div>
+                    <div class="tro-ly-head__sub">Hướng dẫn sử dụng, tra cứu và đọc tài liệu</div>
                 </div>
                 <button type="button" class="tro-ly-head__close" id="troLyDong" aria-label="Đóng trợ lý">
                     <i class="bi bi-x-lg" aria-hidden="true"></i>
@@ -30,11 +35,18 @@
             <div class="tro-ly-body" id="troLyThan" role="log" aria-live="polite" aria-atomic="false"></div>
 
             <div class="tro-ly-foot">
+                <div class="tro-ly-tepds" id="troLyTepDs" role="status" aria-live="polite"></div>
                 <form class="tro-ly-form" id="troLyForm" autocomplete="off">
                     @Html.AntiForgeryToken()
                     <label class="visually-hidden" for="troLyNhap">Nhập yêu cầu cho trợ lý</label>
+                    <button type="button" class="tro-ly-attach" id="troLyTepNut"
+                            aria-label="Đính kèm tệp Word, Excel, PDF" title="Đính kèm tệp (Word, Excel, PDF, CSV)">
+                        <i class="bi bi-paperclip" aria-hidden="true"></i>
+                    </button>
+                    <input type="file" id="troLyTep" class="visually-hidden" multiple
+                           accept=".txt,.csv,.md,.doc,.docx,.xls,.xlsx,.pdf" />
                     <textarea class="tro-ly-input" id="troLyNhap" rows="1" maxlength="2000"
-                              placeholder="Ví dụ: Thêm nhân viên Trần B, đăng nhập tranb, mật khẩu Abc@1234, vai trò Nhân viên kho"></textarea>
+                              placeholder="Nhập câu hỏi hoặc đính kèm tài liệu…"></textarea>
                     <button type="submit" class="tro-ly-send" id="troLyGui" aria-label="Gửi">
                         <i class="bi bi-send" aria-hidden="true"></i>
                     </button>

@@ -2,8 +2,10 @@ using System.Security.Claims;
 
 namespace QuanLyKhoWeb.Authorization
 {
-    // Phân quyền theo vai trò: mỗi vai trò có bộ quyền riêng cho từng nhóm trang.
-    // Controller, policy và view đều hỏi cùng một chỗ này để không bị lệch nhau.
+    // Phân quyền theo vai trò + quyền động.
+    // - Quyền động: mỗi quyền là một claim "Quyen" với mã hành động (vd. "ton_kho.nhap"),
+    //   được nạp lúc đăng nhập từ bảng quyen_vai_tro.
+    // Tên vai trò chỉ xác định phạm vi giao hàng, không tự cấp lại quyền đã thu hồi.
     public static class QuyenNguoiDung
     {
         public const string QuanLy = "Quản lý";
@@ -11,14 +13,23 @@ namespace QuanLyKhoWeb.Authorization
         public const string NhanVienBanHang = "Nhân viên bán hàng";
         public const string NhanVienGiaoHang = "Nhân viên giao hàng";
 
+        public const string ClaimQuyen = "Quyen";
+
         public static string TenVaiTro(ClaimsPrincipal? u) => u?.FindFirst("VaiTro")?.Value ?? "";
+
+        // Người dùng có một trong các mã hành động được truyền vào hay không.
+        public static bool CoQuyen(ClaimsPrincipal? u, params string[] maHanhDong)
+        {
+            if (u?.Identity?.IsAuthenticated != true) return false;
+            var ds = u.FindAll(ClaimQuyen).Select(c => c.Value).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            return maHanhDong.Any(ma => ds.Contains(ma));
+        }
 
         public static bool LaQuanLy(ClaimsPrincipal? u) => TenVaiTro(u) == QuanLy;
         public static bool LaNhanVienKho(ClaimsPrincipal? u) => TenVaiTro(u) == NhanVienKho;
         public static bool LaNhanVienBanHang(ClaimsPrincipal? u) => TenVaiTro(u) == NhanVienBanHang;
 
         // Nhân viên giao hàng: vai trò chuẩn, hoặc vai trò tự tạo có bật cờ giao_hang.
-        // Ba vai trò còn lại không bị coi là giao hàng dù có bật cờ này.
         public static bool LaNhanVienGiaoHang(ClaimsPrincipal? u)
         {
             if (LaQuanLy(u) || LaNhanVienKho(u) || LaNhanVienBanHang(u)) return false;
@@ -26,57 +37,99 @@ namespace QuanLyKhoWeb.Authorization
             return u?.FindFirst("GiaoHang")?.Value == "True";
         }
 
-        // Quyền giao hàng suy ra từ TÊN vai trò khi tạo nhân viên: chỉ đúng vai trò chuẩn
-        // "Nhân viên giao hàng" là tự động có quyền. Vai trò tự tạo khác vẫn bật/tắt
-        // được ở trang Chi tiết nhân viên (cờ giao_hang của vai trò).
         public static bool LaVaiTroGiaoHangChuan(string? tenVaiTro)
             => string.Equals((tenVaiTro ?? "").Trim(), NhanVienGiaoHang, StringComparison.OrdinalIgnoreCase);
 
-        // Báo cáo: Quản lý + Nhân viên bán hàng (Nhân viên kho và giao hàng không có trang này)
-        public static bool XemBaoCao(ClaimsPrincipal? u) => LaQuanLy(u) || LaNhanVienBanHang(u);
+        // ---- Quyền theo nhóm chức năng ----
 
-        // Danh sách nhân viên: chỉ Quản lý
-        public static bool QuanLyNhanVien(ClaimsPrincipal? u) => LaQuanLy(u);
+        public static bool XemBaoCao(ClaimsPrincipal? u)
+            => CoQuyen(u, "bao_cao.xem");
 
-        // Khuyến mãi: Quản lý + Nhân viên bán hàng được thêm/sửa/xóa
-        public static bool SuaKhuyenMai(ClaimsPrincipal? u) => LaQuanLy(u) || LaNhanVienBanHang(u);
+        public static bool XuatBaoCao(ClaimsPrincipal? u)
+            => XemBaoCao(u) && CoQuyen(u, "bao_cao.xuat");
 
-        // Đơn hàng: Quản lý + Nhân viên bán hàng
-        public static bool SuaDonHang(ClaimsPrincipal? u) => LaQuanLy(u) || LaNhanVienBanHang(u);
+        public static bool QuanLyNhanVien(ClaimsPrincipal? u)
+            => CoQuyen(u, "nhan_vien.xem");
 
-        // Hủy đơn: theo cột co_quyen_huy_don của vai trò (hiện chỉ Quản lý bật)
-        public static bool HuyDon(ClaimsPrincipal? u) => u?.FindFirst("CoQuyenHuyDon")?.Value == "True";
+        public static bool SuaNhanVien(ClaimsPrincipal? u)
+            => QuanLyNhanVien(u) && CoQuyen(u, "nhan_vien.quan_ly");
 
-        // Trả hàng: Quản lý + Nhân viên bán hàng (chỉ đơn đã giao cho khách mới trả được)
-        public static bool TraHang(ClaimsPrincipal? u) => LaQuanLy(u) || LaNhanVienBanHang(u);
+        public static bool SuaKhuyenMai(ClaimsPrincipal? u)
+            => CoQuyen(u, "khuyen_mai.sua");
 
-        // Vận chuyển: gán nhân viên giao / xóa vận đơn -> Quản lý + Nhân viên bán hàng
-        public static bool SuaVanChuyen(ClaimsPrincipal? u) => LaQuanLy(u) || LaNhanVienBanHang(u);
+        public static bool SuaDonHang(ClaimsPrincipal? u)
+            => CoQuyen(u, "don_hang.tao");
 
-        // Xác nhận đã giao: Quản lý + Nhân viên bán hàng + Nhân viên giao hàng (chỉ vận đơn của mình)
-        public static bool XacNhanGiao(ClaimsPrincipal? u) =>
-            LaQuanLy(u) || LaNhanVienBanHang(u) || LaNhanVienGiaoHang(u);
+        public static bool HuyDon(ClaimsPrincipal? u)
+            => CoQuyen(u, "don_hang.huy");
 
-        // Nhà cung cấp: chỉ Quản lý được thêm/sửa/xóa
-        public static bool SuaNhaCungCap(ClaimsPrincipal? u) => LaQuanLy(u);
+        public static bool TraHang(ClaimsPrincipal? u)
+            => CoQuyen(u, "don_hang.tra");
 
-        // Cấu hình cửa hàng (thông tin người bán in trên hóa đơn / phiếu giao hàng): chỉ Quản lý
-        public static bool SuaCauHinhCuaHang(ClaimsPrincipal? u) => LaQuanLy(u);
+        public static bool SuaVanChuyen(ClaimsPrincipal? u)
+            => CoQuyen(u, "van_chuyen.sua");
 
-        // In hóa đơn / phiếu giao hàng: mọi vai trò đã đăng nhập đều in được
-        // (dữ liệu in ra đúng phạm vi họ được xem, chặn riêng ở controller vận chuyển).
+        public static bool XacNhanGiao(ClaimsPrincipal? u)
+            => CoQuyen(u, "van_chuyen.xac_nhan");
+
+        public static bool SuaNhaCungCap(ClaimsPrincipal? u)
+            => CoQuyen(u, "nha_cung_cap.sua");
+
+        public static bool SuaCauHinhCuaHang(ClaimsPrincipal? u)
+            => CoQuyen(u, "cau_hinh.sua");
+
         public static bool InChungTu(ClaimsPrincipal? u)
-            => LaQuanLy(u) || LaNhanVienKho(u) || LaNhanVienBanHang(u) || LaNhanVienGiaoHang(u);
+            => CoQuyen(u, "chung_tu.in");
 
-        // Sản phẩm / Khu hàng: Quản lý + Nhân viên kho + Nhân viên bán hàng
-        public static bool SuaSanPham(ClaimsPrincipal? u) =>
-            LaQuanLy(u) || LaNhanVienKho(u) || LaNhanVienBanHang(u);
-        public static bool SuaKhuHang(ClaimsPrincipal? u) => SuaSanPham(u);
+        public static bool SuaSanPham(ClaimsPrincipal? u)
+            => CoQuyen(u, "san_pham.sua");
 
-        // Nhập kho (tạo/hoàn tất/hủy phiếu nhập, quét mã cộng tồn): Quản lý + Nhân viên kho
-        public static bool NhapKho(ClaimsPrincipal? u) => LaQuanLy(u) || LaNhanVienKho(u);
+        public static bool SuaKhuHang(ClaimsPrincipal? u)
+            => CoQuyen(u, "khu_hang.sua");
 
-        // Mã người dùng đang đăng nhập (null nếu không đọc được claim)
+        public static bool NhapKho(ClaimsPrincipal? u)
+            => XemTonKho(u) && CoQuyen(u, "ton_kho.nhap");
+
+        public static bool XemTonKho(ClaimsPrincipal? u)
+            => CoQuyen(u, "ton_kho.xem");
+
+        public static bool XuatBaoCaoTonKho(ClaimsPrincipal? u)
+            => XemTonKho(u) && CoQuyen(u, "ton_kho.xuat_bao_cao");
+
+        // ---- Phân quyền động / quản trị ----
+
+        public static bool XemPhanQuyen(ClaimsPrincipal? u)
+            => CoQuyen(u, "vai_tro.xem", "vai_tro.quan_ly", "he_thong.quan_ly");
+
+        public static bool PhanQuyen(ClaimsPrincipal? u)
+            => CoQuyen(u, "vai_tro.quan_ly", "he_thong.quan_ly");
+
+        public static bool QuanTriHeThong(ClaimsPrincipal? u)
+            => CoQuyen(u, "he_thong.quan_ly");
+
+        // ---- Trợ lý AI ----
+
+        public static bool DungTroLyAi(ClaimsPrincipal? u)
+            => CoQuyen(u, "ai.su_dung");
+
+        public static bool AiTraCuu(ClaimsPrincipal? u)
+            => DungTroLyAi(u) && CoQuyen(u, "ai.tra_cuu");
+
+        public static bool AiTaoPhieuNhap(ClaimsPrincipal? u)
+            => NhapKho(u) && CoQuyen(u, "ai.tao_phieu_nhap");
+
+        public static bool AiTaoNhaCungCap(ClaimsPrincipal? u)
+            => CoQuyen(u, "nha_cung_cap.xem") && CoQuyen(u, "ai.tao_nha_cung_cap");
+
+        public static bool AiTaoSanPham(ClaimsPrincipal? u)
+            => SuaSanPham(u) && CoQuyen(u, "san_pham.xem") && CoQuyen(u, "ai.tao_san_pham");
+
+        public static bool AiTaoNhanVien(ClaimsPrincipal? u)
+            => SuaNhanVien(u) && CoQuyen(u, "ai.tao_nhan_vien");
+
+        public static bool AiXuatBaoCao(ClaimsPrincipal? u)
+            => CoQuyen(u, "ai.xuat_bao_cao") && (XuatBaoCao(u) || XuatBaoCaoTonKho(u));
+
         public static int? MaNguoiDung(ClaimsPrincipal? u) =>
             int.TryParse(u?.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var id) ? id : null;
     }

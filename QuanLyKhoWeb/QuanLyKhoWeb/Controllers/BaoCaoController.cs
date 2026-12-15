@@ -82,6 +82,7 @@ namespace QuanLyKhoWeb.Controllers
         //  - Tháng: tổng hợp tháng + danh sách đơn của tháng.
         //  - Quý: tổng hợp 3 tháng của quý + dòng quý ở cuối.
         // =====================================================================
+        [Authorize(Policy = "XuatBaoCao")]
         public async Task<IActionResult> XuatExcel(string xem = "doanhthu", int? nam = null, int? thang = null,
             int? quy = null, string? ky = null)
         {

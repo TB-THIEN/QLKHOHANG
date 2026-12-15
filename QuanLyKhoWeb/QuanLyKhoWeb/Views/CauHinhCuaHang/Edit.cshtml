@@ -12,6 +12,7 @@
 </div>
 
 <form asp-action="Edit" method="post" class="form-layout" id="frmCauHinh" enctype="multipart/form-data">
+    <fieldset style="display:contents" disabled="@(!QuyenNguoiDung.SuaCauHinhCuaHang(User))">
     @Html.AntiForgeryToken()
     <input type="hidden" asp-for="MaCauHinh" />
     <div class="form-main">
@@ -118,6 +119,7 @@
             </div>
         </div>
     </aside>
+    </fieldset>
 </form>
 
 @section Scripts {

@@ -16,7 +16,10 @@
         else if (Model.TrangThai == "RECEIVING") { <span class="badge bg-warning badge-dot">Đang nhận</span> }
         else { <span class="badge bg-info badge-dot">Nháp</span> }
         <a asp-action="PhieuNhap" class="btn btn-outline-secondary"><i class="bi bi-arrow-left"></i>Quay lại</a>
-        <a asp-action="XuatExcelPhieuNhap" asp-route-id="@Model.MaPhieuNhap" class="btn btn-success"><i class="bi bi-file-earmark-excel"></i>Xuất file Excel</a>
+        @if (QuyenNguoiDung.XuatBaoCaoTonKho(User))
+        {
+            <a asp-action="XuatExcelPhieuNhap" asp-route-id="@Model.MaPhieuNhap" class="btn btn-success"><i class="bi bi-file-earmark-excel"></i>Xuất file Excel</a>
+        }
         @if (duocTao && (Model.TrangThai == "PENDING" || Model.TrangThai == "RECEIVING"))
         {
             <form asp-action="HoanTatPhieu" method="post">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@Model.MaPhieuNhap" /><button class="btn btn-primary" title="Cộng tồn theo số thực nhận"><i class="bi bi-check2"></i>Hoàn tất phiếu</button></form>
@@ -38,7 +41,7 @@
             <h6 class="section-title"><i class="bi bi-card-list"></i>Dòng hàng trong phiếu</h6>
             <div class="table-responsive">
                 <table class="table table-app mb-0">
-                    <thead><tr><th>Mã SKU</th><th>Sản phẩm</th><th class="num">Kế hoạch</th><th class="num">Thực nhận</th><th class="num">Đơn giá nhập</th><th class="num">Thành tiền</th></tr></thead>
+                    <thead><tr><th>Mã SKU</th><th>Sản phẩm</th><th class="num">Số lượng nhận</th><th class="num">Đơn giá nhập</th><th class="num">Thành tiền</th></tr></thead>
                     <tbody>
                     @foreach (var c in Model.ChiTietPhieuNhapKhos)
                     {
@@ -46,7 +49,6 @@
                         <tr>
                             <td><span class="sku">@c.MaSkuNavigation?.MaCodeSku</span></td>
                             <td class="cell-main">@c.MaSkuNavigation?.MaMauSanPhamNavigation?.TenSanPham</td>
-                            <td class="num cell-sub">@c.SoLuongKeHoach</td>
                             <td class="num fw-semibold">@c.SoLuongThucNhan</td>
                             <td class="num">@((c.DonGiaNhap ?? 0).ToString("N0")) đ</td>
                             <td class="num fw-semibold">@((c.ThanhTien ?? 0).ToString("N0")) đ</td>

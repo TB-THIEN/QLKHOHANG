@@ -15,7 +15,11 @@ namespace QuanLyKhoWeb.Services.Ai
         public string TieuDe { get; init; } = string.Empty;
 
         // Dữ liệu đã được kiểm tra hợp lệ, sẵn sàng ghi khi người dùng xác nhận.
+        // Mỗi loại hành động dùng đúng một trường tương ứng.
         public NhanVienTaoMoi? NhanVien { get; init; }
+        public NhaCungCapTaoMoi? NhaCungCap { get; init; }
+        public SanPhamTaoMoi? SanPham { get; init; }
+        public PhieuNhapTaoMoi? PhieuNhap { get; init; }
 
         // Các dòng tóm tắt để người dùng đọc trước khi xác nhận (nhãn, giá trị).
         public List<KeyValuePair<string, string>> TomTat { get; init; } = new();
@@ -24,7 +28,7 @@ namespace QuanLyKhoWeb.Services.Ai
     }
 
     // Giữ "hành động chờ" trong bộ nhớ đệm của tiến trình.
-    // Khóa luôn gắn với mã người dùng nên người khác không xác nhận hộ được.
+    // Khóa luôn gắn với mã người dùng nên người khác không thể xác nhận hộ.
     public class KhoHanhDongCho
     {
         private readonly IMemoryCache _cache;
@@ -37,7 +41,11 @@ namespace QuanLyKhoWeb.Services.Ai
         }
 
         public HanhDongCho Them(int maNguoiDung, string loai, string tieuDe,
-            NhanVienTaoMoi? nhanVien, IEnumerable<KeyValuePair<string, string>> tomTat)
+            IEnumerable<KeyValuePair<string, string>> tomTat,
+            NhanVienTaoMoi? nhanVien = null,
+            NhaCungCapTaoMoi? nhaCungCap = null,
+            SanPhamTaoMoi? sanPham = null,
+            PhieuNhapTaoMoi? phieuNhap = null)
         {
             // 12 byte ngẫu nhiên -> 24 ký tự hex, đủ khó đoán để không ai dò được id của người khác.
             var id = Convert.ToHexString(RandomNumberGenerator.GetBytes(12)).ToLowerInvariant();
@@ -50,6 +58,9 @@ namespace QuanLyKhoWeb.Services.Ai
                 Loai = loai,
                 TieuDe = tieuDe,
                 NhanVien = nhanVien,
+                NhaCungCap = nhaCungCap,
+                SanPham = sanPham,
+                PhieuNhap = phieuNhap,
                 TomTat = tomTat.ToList(),
                 HetHan = han
             };
@@ -61,12 +72,22 @@ namespace QuanLyKhoWeb.Services.Ai
             return hanhDong;
         }
 
-        // Chỉ trả về khi id tồn tại VÀ thuộc đúng người dùng đang đăng nhập.
-        public HanhDongCho? Lay(int maNguoiDung, string id)
-            => string.IsNullOrWhiteSpace(id) ? null : _cache.Get<HanhDongCho>(Khoa(maNguoiDung, id));
+        // Khóa chung giữa các request, chỉ trong lúc lấy và xóa khỏi bộ nhớ đệm.
+        private static readonly object KhoaXacNhan = new();
+        public HanhDongCho? LayVaXoa(int maNguoiDung, string id)
+        {
+            if (string.IsNullOrWhiteSpace(id)) return null;
+            lock (KhoaXacNhan)
+            {
+                var key = Khoa(maNguoiDung, id);
+                var nhap = _cache.Get<HanhDongCho>(key);
+                _cache.Remove(key);
+                return nhap;
+            }
+        }
 
         // Xoá sau khi dùng để một xác nhận không thể chạy hai lần.
-        public void Xoa(int maNguoiDung, string id) => _cache.Remove(Khoa(maNguoiDung, id));
+        public void Xoa(int maNguoiDung, string id) => LayVaXoa(maNguoiDung, id);
 
         private static string Khoa(int maNguoiDung, string id) => $"ai-hanh-dong:{maNguoiDung}:{id}";
     }

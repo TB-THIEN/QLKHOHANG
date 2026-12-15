@@ -13,6 +13,7 @@ using System.Security.Claims;
 
 namespace QuanLyKhoWeb.Controllers
 {
+    [Authorize(Policy = "XemKhuHang")]
     public class KhuHangController : Controller
     {
         private readonly DoAnQlkContext _context;

@@ -14,7 +14,10 @@
         <p class="page-subtitle">Mỗi phiếu ghi nhận hàng nhận từ nhà cung cấp. Hoàn tất phiếu sẽ cộng tồn theo số thực nhận.</p>
     </div>
     <div class="d-flex gap-2 flex-wrap">
-        <a asp-action="XuatExcelPhieuNhap" asp-route-search="@ViewData["SearchValue"]" class="btn btn-success"><i class="bi bi-file-earmark-excel"></i>Xuất file Excel</a>
+        @if (QuyenNguoiDung.XuatBaoCaoTonKho(User))
+        {
+            <a asp-action="XuatExcelPhieuNhap" asp-route-search="@ViewData["SearchValue"]" class="btn btn-success"><i class="bi bi-file-earmark-excel"></i>Xuất file Excel</a>
+        }
         @if (duocTao) { <a asp-action="TaoPhieu" class="btn btn-primary"><i class="bi bi-plus-lg"></i>Tạo phiếu nhập</a> }
     </div>
 </div>

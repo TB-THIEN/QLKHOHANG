@@ -51,7 +51,7 @@
             <span class="badge bg-success">Đã thanh toán</span>
         }
         @* Chỉ đơn đã xác nhận mới được in hóa đơn (đơn chờ xác nhận hoặc đã hủy thì không) *@
-        @if (Model.TrangThai != "CHO_XAC_NHAN" && Model.TrangThai != "CANCELLED")
+        @if (QuyenNguoiDung.InChungTu(User) && Model.TrangThai != "CHO_XAC_NHAN" && Model.TrangThai != "CANCELLED")
         {
             <a asp-action="InHoaDon" asp-route-id="@Model.MaDonHang" target="_blank" class="btn btn-primary" title="In hóa đơn khổ máy in cầm tay (58 mm)"><i class="bi bi-printer"></i>In hóa đơn</a>
         }
@@ -304,7 +304,7 @@
                     </form>
                     <div class="callout mt-2 mb-0"><i class="bi bi-info-circle"></i><span>Trạng thái <b>Đang giao / Đã giao</b> do nhân viên được phân công cập nhật trên tab <b>Đơn giao</b>.</span></div>
                 }
-                else if (laGiaoHang && cuaToi)
+                else if (laGiaoHang && cuaToi && QuyenNguoiDung.XacNhanGiao(User))
                 {
                     @if (!donDaXacNhan)
                     {
@@ -328,7 +328,7 @@
                     <div class="callout mb-0"><i class="bi bi-eye"></i><span>Bạn chỉ xem được trạng thái giao hàng. Chỉ nhân viên được phân công mới cập nhật được.</span></div>
                 }
                 @* In phiếu giao ngay khi đã có nhân viên giao (không cần chờ giao xong). *@
-                @if (vd.MaNhanVienGiaoHang != null)
+                @if (QuyenNguoiDung.InChungTu(User) && vd.MaNhanVienGiaoHang != null)
                 {
                     <a asp-action="InPhieuGiaoHang" asp-route-id="@Model.MaDonHang" target="_blank" class="btn btn-outline-primary w-100 mt-2">
                         <i class="bi bi-printer"></i>In phiếu giao
@@ -339,7 +339,7 @@
     </div>
 </div>
 
-@if (vd != null && laGiaoHang && cuaToi && donDaXacNhan)
+@if (vd != null && laGiaoHang && cuaToi && donDaXacNhan && QuyenNguoiDung.XacNhanGiao(User))
 {
     if (vd.TrangThai == "CHUA_GIAO")
     {

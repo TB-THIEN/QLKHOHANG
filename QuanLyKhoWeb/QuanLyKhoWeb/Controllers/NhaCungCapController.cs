@@ -8,6 +8,7 @@ namespace QuanLyKhoWeb.Controllers
 {
     // Nhà cung cấp: mọi vai trò đều xem được, chỉ Quản lý được thêm/sửa/xóa
     // (policy SuaNhaCungCap đặt riêng trên từng action ghi dữ liệu).
+    [Authorize(Policy = "XemNhaCungCap")]
     public class NhaCungCapController : Controller
     {
         private readonly DoAnQlkContext _context;

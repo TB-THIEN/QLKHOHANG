@@ -23,13 +23,28 @@
 @{
     var controller = ViewContext.RouteData.Values["controller"]?.ToString() ?? "";
     var action = ViewContext.RouteData.Values["action"]?.ToString() ?? "";
-    Func<string, string> isActive = (c) => controller.Equals(c, StringComparison.OrdinalIgnoreCase) ? "active" : "";
     var hoTen = User?.Identity?.IsAuthenticated == true ? User.Identity.Name : "Khách";
     var vaiTro = User?.FindFirst("VaiTro")?.Value ?? "";
     var pageTitle = ViewData["Title"]?.ToString() ?? controller;
-    // Menu hiển thị theo đúng quyền từng vai trò (server vẫn chặn thêm ở controller)
-    var xemNhanVien = QuanLyKhoWeb.Authorization.QuyenNguoiDung.QuanLyNhanVien(User);
-    var xemBaoCao = QuanLyKhoWeb.Authorization.QuyenNguoiDung.XemBaoCao(User);
+
+    // Menu động: đọc từ bảng menu, lọc theo quyền của vai trò người dùng.
+    // Server vẫn kiểm tra lại quyền ở từng controller/action.
+    var maNguoiDungMenu = QuanLyKhoWeb.Authorization.QuyenNguoiDung.MaNguoiDung(User);
+    var dsMenu = maNguoiDungMenu.HasValue
+        ? await ViewContext.HttpContext.RequestServices
+            .GetRequiredService<QuanLyKhoWeb.Services.Interfaces.IPhanQuyenService>()
+            .LayMenuAsync(User!)
+        : new List<QuanLyKhoWeb.Models.PhanQuyen.MenuHienThi>();
+
+    var duongDanHienTai = Context.Request.Path.Value ?? "";
+    Func<string?, string> activeTheoUrl = (url) =>
+    {
+        if (string.IsNullOrWhiteSpace(url)) return "";
+        if (url.EndsWith("/Index", StringComparison.OrdinalIgnoreCase)) url = url[..^6];
+        return duongDanHienTai.Equals(url, StringComparison.OrdinalIgnoreCase)
+            || duongDanHienTai.StartsWith(url.TrimEnd('/') + "/", StringComparison.OrdinalIgnoreCase)
+            ? "active" : "";
+    };
 }
 <div class="app-wrapper">
     <div class="sidebar-backdrop" id="sidebarBackdrop" aria-hidden="true"></div>
@@ -49,48 +64,24 @@
             </div>
         </div>
         <nav class="app-menu" id="mainNav">
-            <a asp-controller="TongQuan" asp-action="Index" class="@isActive("TongQuan")">
-                <i class="bi bi-grid-1x2"></i><span class="menu-text">Tổng quan</span>
-            </a>
-            @if (xemNhanVien)
+            @foreach (var muc in dsMenu)
             {
-                <a asp-controller="NhanVien" asp-action="Index" class="@isActive("NhanVien")">
-                    <i class="bi bi-people"></i><span class="menu-text">Nhân viên</span>
-                </a>
-            }
-            @* Nhà cung cấp: mọi vai trò đều xem được (chỉ Quản lý được sửa) *@
-            <a asp-controller="NhaCungCap" asp-action="Index" class="@isActive("NhaCungCap")">
-                <i class="bi bi-building"></i><span class="menu-text">Nhà cung cấp</span>
-            </a>
-            <div class="menu-label">Quản lý kho</div>
-            <a asp-controller="KhuHang" asp-action="Index" class="@isActive("KhuHang")">
-                <i class="bi bi-diagram-3"></i><span class="menu-text">Khu hàng</span>
-            </a>
-            <a asp-controller="DonHang" asp-action="Index" class="@isActive("DonHang")">
-                <i class="bi bi-truck"></i><span class="menu-text">Đơn hàng và Vận chuyển</span>
-            </a>
-            <a asp-controller="SanPham" asp-action="Index" class="@isActive("SanPham")">
-                <i class="bi bi-box-seam"></i><span class="menu-text">Sản phẩm</span>
-            </a>
-            <a asp-controller="TonKho" asp-action="Index" class="@isActive("TonKho")">
-                <i class="bi bi-boxes"></i><span class="menu-text">Tồn kho &amp; Nhập kho</span>
-            </a>
-            @* Cấu hình cửa hàng: thông tin người bán in trên hóa đơn / phiếu giao hàng *@
-            @if (QuanLyKhoWeb.Authorization.QuyenNguoiDung.SuaCauHinhCuaHang(User))
-            {
-                <a asp-controller="CauHinhCuaHang" asp-action="Edit" class="@isActive("CauHinhCuaHang")">
-                    <i class="bi bi-shop"></i><span class="menu-text">Thông tin cửa hàng</span>
-                </a>
-            }
-            <div class="menu-label">Kinh doanh</div>
-            <a asp-controller="KhuyenMai" asp-action="Index" class="@isActive("KhuyenMai")">
-                <i class="bi bi-ticket-perforated"></i><span class="menu-text">Khuyến mãi</span>
-            </a>
-            @if (xemBaoCao)
-            {
-                <a asp-controller="BaoCao" asp-action="Index" class="@isActive("BaoCao")">
-                    <i class="bi bi-bar-chart"></i><span class="menu-text">Báo cáo</span>
-                </a>
+                if (muc.Con.Count > 0)
+                {
+                    <div class="menu-label">@muc.TenMenu</div>
+                    foreach (var con in muc.Con)
+                    {
+                        <a href="@con.Url" class="@activeTheoUrl(con.Url)">
+                            <i class="bi @(string.IsNullOrWhiteSpace(con.Icon) ? "bi-circle" : con.Icon)"></i><span class="menu-text">@con.TenMenu</span>
+                        </a>
+                    }
+                }
+                else if (!string.IsNullOrWhiteSpace(muc.Url))
+                {
+                    <a href="@muc.Url" class="@activeTheoUrl(muc.Url)">
+                        <i class="bi @(string.IsNullOrWhiteSpace(muc.Icon) ? "bi-circle" : muc.Icon)"></i><span class="menu-text">@muc.TenMenu</span>
+                    </a>
+                }
             }
         </nav>
     </aside>
@@ -123,7 +114,14 @@
 
         <main class="app-content" id="main-content" tabindex="-1">
             <nav class="breadcrumb-app" aria-label="Breadcrumb">
-                <a asp-controller="TongQuan" asp-action="Index">Trang chủ</a>
+                @if (QuyenNguoiDung.CoQuyen(User, "tong_quan.xem"))
+                {
+                    <a asp-controller="TongQuan" asp-action="Index">Trang chủ</a>
+                }
+                else
+                {
+                    <a asp-controller="NhanVien" asp-action="ThongTinCaNhan">Tài khoản</a>
+                }
                 <span aria-hidden="true">/</span><span>@pageTitle</span>
             </nav>
             @if (TempData["ThongBao"] != null)

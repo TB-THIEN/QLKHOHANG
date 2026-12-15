@@ -1,13 +1,8 @@
-using System.Security.Claims;
-using Microsoft.EntityFrameworkCore;
-using QuanLyKhoWeb.Data;
-
 namespace QuanLyKhoWeb.Middlewares
 {
     // Chặn mọi chức năng khi tài khoản còn cờ PhaiDoiMatKhau (đăng nhập lần đầu
     // hoặc vừa bị quản lý đặt lại MK): chỉ được ở trang đổi mật khẩu hoặc đăng xuất.
-    // Kiểm tra trực tiếp DB mỗi request (1 truy vấn theo khóa chính) để luôn đúng
-    // kể cả khi cờ vừa bị bật lại giữa phiên đăng nhập.
+    // OnValidatePrincipal đã nạp lại cờ này từ DB ngay trong yêu cầu hiện tại.
     public class BatBuocDoiMatKhauMiddleware
     {
         private readonly RequestDelegate _next;
@@ -16,22 +11,11 @@ namespace QuanLyKhoWeb.Middlewares
         public async Task InvokeAsync(HttpContext context)
         {
             var path = context.Request.Path.Value ?? "";
-            if (context.User.Identity?.IsAuthenticated == true && !DuocMien(path))
+            if (context.User.Identity?.IsAuthenticated == true && !DuocMien(path)
+                && context.User.HasClaim("PhaiDoiMatKhau", bool.TrueString))
             {
-                var maNd = context.User.FindFirstValue(ClaimTypes.NameIdentifier);
-                if (int.TryParse(maNd, out var id))
-                {
-                    var db = context.RequestServices.GetRequiredService<DoAnQlkContext>();
-                    var phaiDoi = await db.NguoiDungs
-                        .Where(n => n.MaNguoiDung == id)
-                        .Select(n => n.PhaiDoiMatKhau)
-                        .FirstOrDefaultAsync();
-                    if (phaiDoi)
-                    {
-                        context.Response.Redirect("/NhanVien/DoiMatKhau");
-                        return;
-                    }
-                }
+                context.Response.Redirect("/NhanVien/DoiMatKhau");
+                return;
             }
             await _next(context);
         }

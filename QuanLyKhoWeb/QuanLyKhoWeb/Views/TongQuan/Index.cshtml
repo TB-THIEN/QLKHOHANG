@@ -8,12 +8,16 @@
     var donMoi = ViewBag.DonMoiNhat as List<QuanLyKhoWeb.Models.Entities.DonHang> ?? new();
     var ngayXem = (ViewBag.NgayXem as string) ?? "";
     var ngayXemHienThi = (ViewBag.NgayXemHienThi as string) ?? "";
+    var xemDon = QuyenNguoiDung.CoQuyen(User, "don_hang.xem");
+    var xemKho = QuyenNguoiDung.XemTonKho(User);
 }
 <div class="page-header">
     <div>
         <h1 class="app-page-title">Tổng quan</h1>
-        <p class="page-subtitle">Tình hình kho và đơn hàng ngày @ngayXemHienThi.</p>
+        <p class="page-subtitle">Ngày @ngayXemHienThi</p>
     </div>
+    @if (xemDon)
+    {
     <div class="d-flex gap-2 align-items-end flex-wrap">
         <form method="get" class="d-flex gap-2 align-items-end">
             <div><label class="form-label mb-0">Xem đơn ngày</label><input type="date" name="ngay" value="@ngayXem" class="form-control form-control-sm" onchange="this.form.submit()" /></div>
@@ -23,8 +27,11 @@
             <a asp-controller="DonHang" asp-action="Create" class="btn btn-primary"><i class="bi bi-plus-lg"></i>Tạo đơn</a>
         }
     </div>
+    }
 </div>
 
+@if (xemDon)
+{
 <div class="app-card mb-3">
     <h6 class="section-title"><i class="bi bi-search"></i>Tìm đơn trong ngày</h6>
     <partial name="_OTimKiem" model="@(new QuanLyKhoWeb.Models.ViewModels.OTimKiemVm {
@@ -35,20 +42,29 @@
         ThamSoThem = new() { ["ngay"] = ngayXem }
     })" />
 </div>
+}
 
 <div class="row g-3 mb-3">
+    @if (xemDon)
+    {
     <div class="col-6 col-lg-3">
         <div class="stat-card">
             <div class="stat-icon"><i class="bi bi-receipt"></i></div>
             <div><div class="stat-value">@donHomNay</div><div class="stat-label">Đơn ngày @ngayXemHienThi</div></div>
         </div>
     </div>
+    }
+    @if (xemDon && QuyenNguoiDung.XemBaoCao(User))
+    {
     <div class="col-6 col-lg-3">
         <div class="stat-card stat-success">
             <div class="stat-icon"><i class="bi bi-cash-stack"></i></div>
             <div><div class="stat-value">@doanhThu.ToString("N0") đ</div><div class="stat-label">Doanh thu ngày @ngayXemHienThi</div></div>
         </div>
     </div>
+    }
+    @if (xemKho)
+    {
     <div class="col-6 col-lg-3">
         <div class="stat-card stat-warning">
             <div class="stat-icon"><i class="bi bi-boxes"></i></div>
@@ -61,8 +77,15 @@
             <div><div class="stat-value">@sapHet</div><div class="stat-label">Sắp hết hàng (≤ 5)</div></div>
         </div>
     </div>
+    }
 </div>
 
+@if (!xemDon && !xemKho)
+{
+    <div class="app-card">Chưa có dữ liệu tổng quan được cấp cho vai trò của bạn.</div>
+}
+@if (xemDon)
+{
 <div class="app-card">
     <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
         <h6 class="section-title mb-0" style="border-left-color:var(--kho-primary)"><i class="bi bi-clock-history"></i>Đơn hàng ngày @ngayXemHienThi</h6>
@@ -104,3 +127,4 @@
         </table>
     </div>
 </div>
+}
