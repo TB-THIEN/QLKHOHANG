@@ -2,6 +2,7 @@
 @{
     ViewData["Title"] = "Phân quyền vai trò";
     var duocSua = QuyenNguoiDung.PhanQuyen(User);
+    var duocHuyHienTai = Model.ChucNangs.SelectMany(c => c.HanhDongs).Any(h => h.MaCode == "don_hang.huy" && h.DuocPhep);
 }
 <div class="page-header">
     <div>
@@ -13,6 +14,31 @@
 
 <form asp-action="Sua" asp-route-id="@Model.VaiTro.MaVaiTro" method="post">
     @Html.AntiForgeryToken()
+    <div class="app-card mb-3">
+        <h6 class="section-title"><i class="bi bi-gear"></i>Thiết lập vai trò</h6>
+        <div class="row g-2">
+            <div class="col-md-6">
+                <label class="d-flex gap-2 align-items-start p-2 rounded" style="border:1px solid var(--kho-line); cursor:pointer;">
+                    <input class="form-check-input mt-1" type="checkbox" id="chkHuyDon" name="duocHuyDon" value="true"
+                           checked="@duocHuyHienTai" disabled="@(!duocSua)" />
+                    <span>
+                        <span class="d-block"><b>Được hủy đơn hàng</b></span>
+                        <span class="cell-sub">Quyền này cũng được tính là quyền quản lý khi kiểm tra giới hạn quản lý. Đồng bộ với quyền <code>don_hang.huy</code> trong ma trận bên dưới.</span>
+                    </span>
+                </label>
+            </div>
+            <div class="col-md-6">
+                <label class="d-flex gap-2 align-items-start p-2 rounded" style="border:1px solid var(--kho-line); cursor:pointer;">
+                    <input class="form-check-input mt-1" type="checkbox" id="chkGiaoHang" name="giaoHang" value="true"
+                           checked="@Model.VaiTro.GiaoHang" disabled="@(!duocSua)" />
+                    <span>
+                        <span class="d-block"><b>Là nhân viên giao hàng</b></span>
+                        <span class="cell-sub">Dùng để nhận vận đơn và xác nhận đã giao. Cờ này gắn với vai trò nên áp cho mọi người dùng thuộc vai trò.</span>
+                    </span>
+                </label>
+            </div>
+        </div>
+    </div>
     <div class="row g-3">
         <div class="col-lg-8">
             @foreach (var cn in Model.ChucNangs)
@@ -37,7 +63,8 @@
                                        style="border:1px solid var(--kho-line); cursor:pointer;">
                                     <input class="form-check-input mt-1" type="checkbox"
                                            name="hanhDongs" value="@hd.MaHanhDong"
-                                           data-nhom="@cn.MaChucNang" checked="@hd.DuocPhep" disabled="@(!duocSua)" />
+                                           data-nhom="@cn.MaChucNang" data-huy="@(hd.MaCode == "don_hang.huy" ? "true" : "false")"
+                                           checked="@hd.DuocPhep" disabled="@(!duocSua)" />
                                     <span>
                                         <span class="d-block">@hd.TenHanhDong</span>
                                         <span class="cell-sub">@hd.MaCode</span>
@@ -85,6 +112,13 @@
 
 @section Scripts {
 <script>
+    // Ô tích "Được hủy đơn hàng" ở khối Thiết lập đồng bộ hai chiều với tick don_hang.huy trong ma trận.
+    var chkHuy = document.getElementById('chkHuyDon');
+    var oHuy = document.querySelector('input[name="hanhDongs"][data-huy="true"]');
+    if (chkHuy && oHuy) {
+        chkHuy.addEventListener('change', function () { oHuy.checked = chkHuy.checked; });
+        oHuy.addEventListener('change', function () { chkHuy.checked = oHuy.checked; });
+    }
     document.querySelectorAll('[data-chon-nhom]').forEach(function (nut) {
         nut.addEventListener('click', function () {
             var nhom = nut.getAttribute('data-chon-nhom');
@@ -92,6 +126,8 @@
             var tatCaDangChon = Array.prototype.every.call(o, function (x) { return x.checked; });
             o.forEach(function (x) { x.checked = !tatCaDangChon; });
             nut.textContent = tatCaDangChon ? 'Chọn tất cả' : 'Bỏ chọn tất cả';
+            var oHuy = document.querySelector('input[name="hanhDongs"][data-huy="true"]');
+            if (oHuy) oHuy.dispatchEvent(new Event('change'));
         });
     });
 </script>

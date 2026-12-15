@@ -47,7 +47,7 @@
                             <a asp-action="Sua" asp-route-id="@vt.MaVaiTro" class="btn btn-sm btn-outline-primary" title="@(coQuyenSua ? "Sửa quyền" : "Xem quyền")">
                                 <i class="bi @(coQuyenSua ? "bi-sliders" : "bi-eye")"></i>
                             </a>
-                            @if (coQuyenSua && vt.SoNguoiDung == 0)
+                            @if (coQuyenSua && !string.Equals(vt.TenVaiTro, "Quản lý", StringComparison.OrdinalIgnoreCase))
                             {
                                 <form asp-action="Xoa" asp-route-id="@vt.MaVaiTro" method="post" class="d-inline"
                                       data-ten="@vt.TenVaiTro" onsubmit="return confirm('Xóa vai trò ' + this.dataset.ten + '?');">

@@ -179,7 +179,7 @@ namespace QuanLyKhoWeb.Services
         }
 
         public async Task LuuQuyenAsync(int maVaiTro, IEnumerable<int> maHanhDongs,
-            string? nguoiCapNhat, CancellationToken ct = default)
+            bool giaoHang, bool duocHuyDon, string? nguoiCapNhat, CancellationToken ct = default)
         {
             var ds = (maHanhDongs ?? Enumerable.Empty<int>()).Distinct().ToList();
 
@@ -204,15 +204,38 @@ namespace QuanLyKhoWeb.Services
                     transaction: tx, cancellationToken: ct));
             }
 
+            // Ô tích "Được hủy đơn hàng" trên trang Phân quyền quyết định quyền don_hang.huy:
+            // tick thì cấp, bỏ tick thì thu hồi (đồng bộ với tick cùng tên trong ma trận).
+            if (duocHuyDon)
+            {
+                await conn.ExecuteAsync(new CommandDefinition(@"
+                    MERGE dbo.quyen_vai_tro AS t
+                    USING (SELECT ma_hanh_dong FROM dbo.hanh_dong WHERE deleted = 0 AND ma_code = 'don_hang.huy') AS s
+                    ON t.ma_vai_tro = @maVaiTro AND t.ma_hanh_dong = s.ma_hanh_dong AND t.deleted = 0
+                    WHEN MATCHED THEN UPDATE SET duoc_phep = 1, updated_user = @nguoiCapNhat, updated_date = SYSDATETIME()
+                    WHEN NOT MATCHED THEN INSERT (ma_vai_tro, ma_hanh_dong, duoc_phep, created_user)
+                        VALUES (@maVaiTro, s.ma_hanh_dong, 1, @nguoiCapNhat);",
+                    new { maVaiTro, nguoiCapNhat }, transaction: tx, cancellationToken: ct));
+            }
+            else
+            {
+                await conn.ExecuteAsync(new CommandDefinition(@"
+                    UPDATE dbo.quyen_vai_tro SET duoc_phep = 0, updated_user = @nguoiCapNhat, updated_date = SYSDATETIME()
+                    WHERE ma_vai_tro = @maVaiTro AND deleted = 0
+                      AND ma_hanh_dong IN (SELECT ma_hanh_dong FROM dbo.hanh_dong WHERE ma_code = 'don_hang.huy');",
+                    new { maVaiTro, nguoiCapNhat }, transaction: tx, cancellationToken: ct));
+            }
+
             await conn.ExecuteAsync(new CommandDefinition(@"
                 UPDATE dbo.vai_tro
                 SET updated_date = SYSDATETIME(), updated_user = @nguoiCapNhat,
+                    giao_hang = @giaoHang,
                     co_quyen_huy_don = CASE WHEN EXISTS (
                         SELECT 1 FROM dbo.quyen_vai_tro q JOIN dbo.hanh_dong h ON h.ma_hanh_dong = q.ma_hanh_dong
                         WHERE q.ma_vai_tro = @maVaiTro AND q.deleted = 0 AND q.duoc_phep = 1 AND h.ma_code = 'don_hang.huy'
                     ) THEN 1 ELSE 0 END
                 WHERE ma_vai_tro = @maVaiTro",
-                new { maVaiTro, nguoiCapNhat }, transaction: tx, cancellationToken: ct));
+                new { maVaiTro, giaoHang, nguoiCapNhat }, transaction: tx, cancellationToken: ct));
 
             tx.Commit();
         }

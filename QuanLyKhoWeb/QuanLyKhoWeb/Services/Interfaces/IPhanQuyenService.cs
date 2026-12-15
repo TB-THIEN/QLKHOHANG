@@ -18,7 +18,7 @@ namespace QuanLyKhoWeb.Services.Interfaces
         Task<List<ChucNangPhanQuyen>> LayMaTranQuyenAsync(int maVaiTro, CancellationToken ct = default);
 
         Task LuuQuyenAsync(int maVaiTro, IEnumerable<int> maHanhDongs,
-            string? nguoiCapNhat, CancellationToken ct = default);
+            bool giaoHang, bool duocHuyDon, string? nguoiCapNhat, CancellationToken ct = default);
 
         Task<int> TaoVaiTroAsync(string tenVaiTro, bool coQuyenHuyDon, bool giaoHang,
             string? nguoiCapNhat, CancellationToken ct = default);
