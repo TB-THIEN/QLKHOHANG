@@ -312,6 +312,30 @@ app.UseAuthorization();
 // Đặt sau UseStaticFiles nên file tĩnh không bị chặn.
 app.UseMiddleware<QuanLyKhoWeb.Middlewares.BatBuocDoiMatKhauMiddleware>();
 
+// Manifest dùng tên cửa hàng như trang đăng nhập. Các URL tính từ thư mục chứa manifest.
+app.MapGet("/manifest.webmanifest", async (IThuongHieuService dichVu) =>
+{
+    var thuongHieu = await dichVu.LayAsync();
+    return Results.Json(new
+    {
+        id = "./",
+        name = thuongHieu.TenCuaHang,
+        short_name = thuongHieu.TenCuaHang,
+        lang = "vi",
+        start_url = "./",
+        scope = "./",
+        display = "standalone",
+        theme_color = "#1C7ED6",
+        background_color = "#F2F7FC",
+        icons = new[]
+        {
+            new { src = "images/pwa/kho-192.png", sizes = "192x192", type = "image/png", purpose = "any" },
+            new { src = "images/pwa/kho-512.png", sizes = "512x512", type = "image/png", purpose = "any" },
+            new { src = "images/pwa/kho-512-maskable.png", sizes = "512x512", type = "image/png", purpose = "maskable" }
+        }
+    }, contentType: "application/manifest+json");
+}).AllowAnonymous();
+
 app.MapControllerRoute(
     name: "default",
     pattern: "{controller=Account}/{action=DangNhap}/{id?}");

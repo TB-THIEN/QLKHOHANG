@@ -1,0 +1,8 @@
+@model string
+<link rel="manifest" href="~/manifest.webmanifest" />
+<meta name="theme-color" content="#1C7ED6" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-title" content="@Model" />
+<link rel="apple-touch-icon" sizes="180x180" href="~/images/pwa/kho-180.png" />
+<script defer src="~/js/pwa.js" asp-append-version="true" data-worker="@Url.Content("~/sw.js")"></script>
