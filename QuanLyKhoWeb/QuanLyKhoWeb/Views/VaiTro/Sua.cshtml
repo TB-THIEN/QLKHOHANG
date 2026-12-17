@@ -2,7 +2,11 @@
 @{
     ViewData["Title"] = "Phân quyền vai trò";
     var duocSua = QuyenNguoiDung.PhanQuyen(User);
-    var duocHuyHienTai = Model.ChucNangs.SelectMany(c => c.HanhDongs).Any(h => h.MaCode == "don_hang.huy" && h.DuocPhep);
+    var tatCaHanhDong = Model.ChucNangs.SelectMany(c => c.HanhDongs).ToList();
+    var duocHuyDon = tatCaHanhDong.Any(h => h.MaCode == "don_hang.huy" && h.DuocPhep);
+    var vaiTroChuanKhongGiao = new[] { QuyenNguoiDung.QuanLy, QuyenNguoiDung.NhanVienKho, QuyenNguoiDung.NhanVienBanHang }
+        .Contains(Model.VaiTro.TenVaiTro, StringComparer.OrdinalIgnoreCase);
+    var nhanVanDon = !vaiTroChuanKhongGiao && tatCaHanhDong.Any(h => h.MaCode == "van_chuyen.xac_nhan" && h.DuocPhep);
 }
 <div class="page-header">
     <div>
@@ -12,33 +16,17 @@
     <a asp-action="Index" class="btn btn-outline-secondary"><i class="bi bi-arrow-left"></i>Quay lại</a>
 </div>
 
+<div class="callout mb-3">
+    <i class="bi bi-info-circle"></i>
+    <span>
+        Quyền của vai trò nằm trọn trong ma trận bên dưới. Tick <b>Hủy đơn hàng</b> để vai trò được hủy đơn;
+        tick <b>Xác nhận đã giao</b> để vai trò thuộc nhóm nhân viên giao hàng và được gán vận đơn.
+        Hai đặc điểm này được suy ra tự động, không còn ô thiết lập riêng.
+    </span>
+</div>
+
 <form asp-action="Sua" asp-route-id="@Model.VaiTro.MaVaiTro" method="post">
     @Html.AntiForgeryToken()
-    <div class="app-card mb-3">
-        <h6 class="section-title"><i class="bi bi-gear"></i>Thiết lập vai trò</h6>
-        <div class="row g-2">
-            <div class="col-md-6">
-                <label class="d-flex gap-2 align-items-start p-2 rounded" style="border:1px solid var(--kho-line); cursor:pointer;">
-                    <input class="form-check-input mt-1" type="checkbox" id="chkHuyDon" name="duocHuyDon" value="true"
-                           checked="@duocHuyHienTai" disabled="@(!duocSua)" />
-                    <span>
-                        <span class="d-block"><b>Được hủy đơn hàng</b></span>
-                        <span class="cell-sub">Quyền này cũng được tính là quyền quản lý khi kiểm tra giới hạn quản lý. Đồng bộ với quyền <code>don_hang.huy</code> trong ma trận bên dưới.</span>
-                    </span>
-                </label>
-            </div>
-            <div class="col-md-6">
-                <label class="d-flex gap-2 align-items-start p-2 rounded" style="border:1px solid var(--kho-line); cursor:pointer;">
-                    <input class="form-check-input mt-1" type="checkbox" id="chkGiaoHang" name="giaoHang" value="true"
-                           checked="@Model.VaiTro.GiaoHang" disabled="@(!duocSua)" />
-                    <span>
-                        <span class="d-block"><b>Là nhân viên giao hàng</b></span>
-                        <span class="cell-sub">Dùng để nhận vận đơn và xác nhận đã giao. Cờ này gắn với vai trò nên áp cho mọi người dùng thuộc vai trò.</span>
-                    </span>
-                </label>
-            </div>
-        </div>
-    </div>
     <div class="row g-3">
         <div class="col-lg-8">
             @foreach (var cn in Model.ChucNangs)
@@ -63,10 +51,28 @@
                                        style="border:1px solid var(--kho-line); cursor:pointer;">
                                     <input class="form-check-input mt-1" type="checkbox"
                                            name="hanhDongs" value="@hd.MaHanhDong"
-                                           data-nhom="@cn.MaChucNang" data-huy="@(hd.MaCode == "don_hang.huy" ? "true" : "false")"
+                                           data-nhom="@cn.MaChucNang"
                                            checked="@hd.DuocPhep" disabled="@(!duocSua)" />
                                     <span>
-                                        <span class="d-block">@hd.TenHanhDong</span>
+                                        <span class="d-block">
+                                            @hd.TenHanhDong
+                                            @if (hd.MaCode == "don_hang.huy")
+                                            {
+                                                <span class="badge bg-danger badge-dot ms-1">Hủy đơn</span>
+                                            }
+                                            else if (hd.MaCode == "van_chuyen.xac_nhan")
+                                            {
+                                                <span class="badge bg-info badge-dot ms-1">Giao hàng</span>
+                                            }
+                                        </span>
+                                        @if (hd.MaCode == "don_hang.huy")
+                                        {
+                                            <span class="cell-sub d-block">Quyết định đặc điểm “Được hủy đơn hàng” của vai trò.</span>
+                                        }
+                                        else if (hd.MaCode == "van_chuyen.xac_nhan")
+                                        {
+                                            <span class="cell-sub d-block">Quyết định đặc điểm “Nhân viên giao hàng” của vai trò.</span>
+                                        }
                                         <span class="cell-sub">@hd.MaCode</span>
                                     </span>
                                 </label>
@@ -93,6 +99,14 @@
                     <div class="d-flex justify-content-between py-2" style="border-bottom:1px solid var(--kho-line)">
                         <span class="cell-sub">Quyền đang cấp</span><strong>@Model.VaiTro.SoQuyen</strong>
                     </div>
+                    <div class="d-flex justify-content-between py-2" style="border-bottom:1px solid var(--kho-line)">
+                        <span class="cell-sub">Hủy đơn hàng</span>
+                        <strong class="@(duocHuyDon ? "text-danger" : "text-muted")">@(duocHuyDon ? "Được phép" : "Không")</strong>
+                    </div>
+                    <div class="d-flex justify-content-between py-2" style="border-bottom:1px solid var(--kho-line)">
+                        <span class="cell-sub">Nhận vận đơn</span>
+                        <strong class="@(nhanVanDon ? "text-primary" : "text-muted")">@(nhanVanDon ? "Có" : "Không")</strong>
+                    </div>
                     <div class="summary-note mt-3">
                         <i class="bi bi-info-circle"></i>
                         <span>Quyền mới có hiệu lực từ yêu cầu tiếp theo. Tải lại trang để cập nhật menu.</span>
@@ -112,13 +126,6 @@
 
 @section Scripts {
 <script>
-    // Ô tích "Được hủy đơn hàng" ở khối Thiết lập đồng bộ hai chiều với tick don_hang.huy trong ma trận.
-    var chkHuy = document.getElementById('chkHuyDon');
-    var oHuy = document.querySelector('input[name="hanhDongs"][data-huy="true"]');
-    if (chkHuy && oHuy) {
-        chkHuy.addEventListener('change', function () { oHuy.checked = chkHuy.checked; });
-        oHuy.addEventListener('change', function () { chkHuy.checked = oHuy.checked; });
-    }
     document.querySelectorAll('[data-chon-nhom]').forEach(function (nut) {
         nut.addEventListener('click', function () {
             var nhom = nut.getAttribute('data-chon-nhom');
@@ -126,8 +133,6 @@
             var tatCaDangChon = Array.prototype.every.call(o, function (x) { return x.checked; });
             o.forEach(function (x) { x.checked = !tatCaDangChon; });
             nut.textContent = tatCaDangChon ? 'Chọn tất cả' : 'Bỏ chọn tất cả';
-            var oHuy = document.querySelector('input[name="hanhDongs"][data-huy="true"]');
-            if (oHuy) oHuy.dispatchEvent(new Event('change'));
         });
     });
 </script>

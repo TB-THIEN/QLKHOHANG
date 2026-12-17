@@ -20,56 +20,113 @@
 </head>
 <body>
 <main class="login-wrap">
-    <div class="login-card@(ViewData.ModelState.IsValid ? "" : " shake")">
-        <div class="text-center mb-4">
-            @if (!string.IsNullOrWhiteSpace(thuongHieu.DuongDanLogo))
-            {
-                <div class="login-logo"><img src="@thuongHieu.DuongDanLogo" alt="Logo @thuongHieu.TenCuaHang" /></div>
-            }
-            else
-            {
-                <div class="login-brand" aria-hidden="true"><span></span><span></span><span></span></div>
-            }
-            <h1>@thuongHieu.TenCuaHang</h1>
-            <p class="login-sub mb-0">Đăng nhập quản lý kho hàng</p>
-        </div>
-        <form asp-action="DangNhap" method="post" autocomplete="on">
-            @Html.AntiForgeryToken()
-            @if (TempData["ThongBao"] != null)
-            {
-                <div class="alert alert-success mb-3" role="status">@TempData["ThongBao"]</div>
-            }
-            @if (!ViewData.ModelState.IsValid)
-            {
-                <div asp-validation-summary="ModelOnly" class="alert alert-danger mb-3"></div>
-            }
-            <div class="mb-3">
-                <label asp-for="TenDangNhap" class="form-label"></label>
-                <div class="icon-field">
-                    <i class="bi bi-person field-icon"></i>
-                    <input asp-for="TenDangNhap" class="form-control" placeholder="Nhập tên đăng nhập" autocomplete="username" autofocus />
+    <div class="login-shell">
+        <section class="login-showcase">
+            <div class="login-showcase__top">
+                @if (!string.IsNullOrWhiteSpace(thuongHieu.DuongDanLogo))
+                {
+                    <div class="login-logo"><img src="@thuongHieu.DuongDanLogo" alt="Logo @thuongHieu.TenCuaHang" /></div>
+                }
+                else
+                {
+                    <div class="login-brand" aria-hidden="true"><span></span><span></span><span></span></div>
+                }
+                <div>
+                    <span class="login-showcase__name">@thuongHieu.TenCuaHang</span>
+                    <span class="login-showcase__sub">Quản lý kho hàng</span>
                 </div>
-                <span asp-validation-for="TenDangNhap" class="text-danger"></span>
             </div>
-            <div class="mb-3">
-                <label asp-for="MatKhau" class="form-label"></label>
-                <div class="icon-field has-toggle">
-                    <i class="bi bi-lock field-icon"></i>
-                    <input asp-for="MatKhau" class="form-control" placeholder="Nhập mật khẩu" autocomplete="current-password" id="pwInput" />
-                    <button type="button" class="pw-toggle" id="pwToggle" aria-label="Hiện mật khẩu" hidden><i class="bi bi-eye"></i></button>
+            <div class="login-stage" aria-hidden="true">
+                <div class="shelf">
+                    <span class="shelf__post shelf__post--l"></span>
+                    <span class="shelf__post shelf__post--r"></span>
+                    <span class="shelf__knob shelf__knob--l"></span>
+                    <span class="shelf__knob shelf__knob--r"></span>
+                    <span class="shelf__rail shelf__rail--top"></span>
+                    <span class="shelf__rail shelf__rail--mid"></span>
+                    <span class="shelf__rail shelf__rail--base"></span>
+                    <span class="crate crate--b1"></span>
+                    <span class="crate crate--b2"></span>
+                    <span class="crate crate--b3"></span>
+                    <span class="crate crate--b4"></span>
+                    <span class="crate crate--t1"></span>
+                    <span class="crate crate--t2"></span>
+                    <span class="crate crate--t3"></span>
+                    <span class="crate crate--t4"></span>
+                    <span class="crate crate--t5"></span>
                 </div>
-                <div class="caps-warn" id="capsWarn"><i class="bi bi-exclamation-triangle me-1"></i>Bạn đang bật Caps Lock.</div>
-                <span asp-validation-for="MatKhau" class="text-danger"></span>
             </div>
-            <button type="submit" class="btn btn-primary w-100 btn-lg">Đăng nhập</button>
-            <div class="text-center mt-3">
-                <a asp-action="QuenMatKhau" class="small text-decoration-none">Quên mật khẩu?</a>
+            <div class="login-showcase__body">
+                <ul class="login-showcase__features">
+                    <li><i class="bi bi-box-seam"></i><span><b>Tồn kho theo thời gian thực</b> — nhập, xuất, kiểm kê và cảnh báo sắp hết.</span></li>
+                    <li><i class="bi bi-truck"></i><span><b>Đơn hàng &amp; vận chuyển</b> — điều phối, giao hàng, xác nhận ngay trên một màn hình.</span></li>
+                    <li><i class="bi bi-shield-lock"></i><span><b>Phân quyền theo vai trò</b> — mỗi người thấy đúng việc và đúng dữ liệu của mình.</span></li>
+                </ul>
             </div>
-            <p class="text-muted text-center mt-3 mb-0" style="font-size:11.5px;line-height:1.5">Tài khoản do quản lý cấp. Bạn sẽ được yêu cầu đổi mật khẩu ở lần đăng nhập đầu.</p>
-        </form>
-        <button type="button" class="btn btn-outline-primary w-100 mt-3" id="pwaInstall" hidden>
-            <i class="bi bi-phone me-1" aria-hidden="true"></i>Thêm vào màn hình chính
-        </button>
+            <svg class="login-rack" viewBox="0 0 420 200" fill="none" aria-hidden="true">
+                <g stroke="currentColor" stroke-width="1.5">
+                    <path d="M20 188h380M44 188V44M376 188V44M44 78h332M44 128h332" opacity=".55" />
+                    <rect x="62" y="96" width="48" height="32" rx="2" opacity=".85" />
+                    <rect x="122" y="94" width="62" height="34" rx="2" opacity=".85" />
+                    <rect x="198" y="102" width="40" height="26" rx="2" opacity=".85" />
+                    <rect x="258" y="92" width="52" height="36" rx="2" opacity=".85" />
+                    <rect x="324" y="100" width="34" height="28" rx="2" opacity=".85" />
+                    <rect x="74" y="132" width="58" height="34" rx="2" opacity=".85" />
+                    <rect x="148" y="136" width="44" height="30" rx="2" opacity=".85" />
+                    <rect x="214" y="130" width="66" height="36" rx="2" opacity=".85" />
+                    <rect x="296" y="134" width="48" height="32" rx="2" opacity=".85" />
+                </g>
+                <g fill="currentColor" opacity=".5">
+                    <circle cx="44" cy="44" r="3" /><circle cx="376" cy="44" r="3" />
+                </g>
+            </svg>
+        </section>
+        <section class="login-panel">
+            <div class="login-card@(ViewData.ModelState.IsValid ? "" : " shake")">
+                <div class="login-card__head">
+                    <p class="login-eyebrow">Chào mừng trở lại</p>
+                    <h1>Đăng nhập</h1>
+                    <p class="login-sub mb-0">Dùng tài khoản do quản lý cửa hàng cấp.</p>
+                </div>
+                <form asp-action="DangNhap" method="post" autocomplete="on">
+                    @Html.AntiForgeryToken()
+                    @if (TempData["ThongBao"] != null)
+                    {
+                        <div class="alert alert-success mb-3" role="status">@TempData["ThongBao"]</div>
+                    }
+                    @if (!ViewData.ModelState.IsValid)
+                    {
+                        <div asp-validation-summary="ModelOnly" class="alert alert-danger mb-3"></div>
+                    }
+                    <div class="mb-3">
+                        <label asp-for="TenDangNhap" class="form-label"></label>
+                        <div class="icon-field">
+                            <i class="bi bi-person field-icon"></i>
+                            <input asp-for="TenDangNhap" class="form-control" placeholder="Nhập tên đăng nhập" autocomplete="username" autofocus />
+                        </div>
+                        <span asp-validation-for="TenDangNhap" class="text-danger"></span>
+                    </div>
+                    <div class="mb-3">
+                        <label asp-for="MatKhau" class="form-label"></label>
+                        <div class="icon-field has-toggle">
+                            <i class="bi bi-lock field-icon"></i>
+                            <input asp-for="MatKhau" class="form-control" placeholder="Nhập mật khẩu" autocomplete="current-password" id="pwInput" />
+                            <button type="button" class="pw-toggle" id="pwToggle" aria-label="Hiện mật khẩu" hidden><i class="bi bi-eye"></i></button>
+                        </div>
+                        <div class="caps-warn" id="capsWarn"><i class="bi bi-exclamation-triangle me-1"></i>Bạn đang bật Caps Lock.</div>
+                        <span asp-validation-for="MatKhau" class="text-danger"></span>
+                    </div>
+                    <button type="submit" class="btn btn-primary w-100 btn-lg">Đăng nhập</button>
+                    <div class="text-center mt-3">
+                        <a asp-action="QuenMatKhau" class="small text-decoration-none">Quên mật khẩu?</a>
+                    </div>
+                    <p class="login-note mb-0">Bạn sẽ được yêu cầu đổi mật khẩu ở lần đăng nhập đầu tiên.</p>
+                </form>
+                <button type="button" class="btn btn-outline-primary w-100 mt-3" id="pwaInstall" hidden>
+                    <i class="bi bi-phone me-1" aria-hidden="true"></i>Thêm vào màn hình chính
+                </button>
+            </div>
+        </section>
     </div>
 </main>
 <partial name="_PwaGuide" />

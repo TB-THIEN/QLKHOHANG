@@ -19,6 +19,11 @@ public partial class ChiTietPhieuNhapKho
 
     public decimal? ThanhTien { get; set; }
 
+    // Vị trí xếp hàng khi hoàn tất phiếu (không bắt buộc).
+    public int? MaKhuVuc { get; set; }
+
+    public int? MaKeHang { get; set; }
+
     public virtual PhieuNhapKho MaPhieuNhapNavigation { get; set; } = null!;
 
     public virtual SanPhamSku MaSkuNavigation { get; set; } = null!;

@@ -154,6 +154,8 @@ public partial class DoAnQlkContext : DbContext
                 .HasColumnName("don_gia_nhap");
             entity.Property(e => e.MaPhieuNhap).HasColumnName("ma_phieu_nhap");
             entity.Property(e => e.MaSku).HasColumnName("ma_sku");
+            entity.Property(e => e.MaKhuVuc).HasColumnName("ma_khu_vuc");
+            entity.Property(e => e.MaKeHang).HasColumnName("ma_ke_hang");
             entity.Property(e => e.SoLuongKeHoach).HasColumnName("so_luong_ke_hoach");
             entity.Property(e => e.SoLuongThucNhan).HasColumnName("so_luong_thuc_nhan");
             entity.Property(e => e.ThanhTien)

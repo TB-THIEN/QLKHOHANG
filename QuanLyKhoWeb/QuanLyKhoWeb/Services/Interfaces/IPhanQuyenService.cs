@@ -17,10 +17,12 @@ namespace QuanLyKhoWeb.Services.Interfaces
         // Ma trận chức năng + hành động, kèm trạng thái đã tick cho vai trò.
         Task<List<ChucNangPhanQuyen>> LayMaTranQuyenAsync(int maVaiTro, CancellationToken ct = default);
 
+        // Ma trận quyền là nguồn duy nhất: cờ hủy đơn / giao hàng của vai trò
+        // được suy ra từ don_hang.huy và van_chuyen.xac_nhan trong danh sách tick.
         Task LuuQuyenAsync(int maVaiTro, IEnumerable<int> maHanhDongs,
-            bool giaoHang, bool duocHuyDon, string? nguoiCapNhat, CancellationToken ct = default);
+            string? nguoiCapNhat, CancellationToken ct = default);
 
-        Task<int> TaoVaiTroAsync(string tenVaiTro, bool coQuyenHuyDon, bool giaoHang,
+        Task<int> TaoVaiTroAsync(string tenVaiTro,
             string? nguoiCapNhat, CancellationToken ct = default);
 
         Task<bool> XoaVaiTroAsync(int maVaiTro, CancellationToken ct = default);

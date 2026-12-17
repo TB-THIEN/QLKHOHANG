@@ -1,4 +1,5 @@
 using Dapper;
+using QuanLyKhoWeb.Authorization;
 using QuanLyKhoWeb.Models.PhanQuyen;
 using QuanLyKhoWeb.Services.Interfaces;
 using System.Data;
@@ -179,7 +180,7 @@ namespace QuanLyKhoWeb.Services
         }
 
         public async Task LuuQuyenAsync(int maVaiTro, IEnumerable<int> maHanhDongs,
-            bool giaoHang, bool duocHuyDon, string? nguoiCapNhat, CancellationToken ct = default)
+            string? nguoiCapNhat, CancellationToken ct = default)
         {
             var ds = (maHanhDongs ?? Enumerable.Empty<int>()).Distinct().ToList();
 
@@ -204,63 +205,59 @@ namespace QuanLyKhoWeb.Services
                     transaction: tx, cancellationToken: ct));
             }
 
-            // Ô tích "Được hủy đơn hàng" trên trang Phân quyền quyết định quyền don_hang.huy:
-            // tick thì cấp, bỏ tick thì thu hồi (đồng bộ với tick cùng tên trong ma trận).
-            if (duocHuyDon)
-            {
-                await conn.ExecuteAsync(new CommandDefinition(@"
-                    MERGE dbo.quyen_vai_tro AS t
-                    USING (SELECT ma_hanh_dong FROM dbo.hanh_dong WHERE deleted = 0 AND ma_code = 'don_hang.huy') AS s
-                    ON t.ma_vai_tro = @maVaiTro AND t.ma_hanh_dong = s.ma_hanh_dong AND t.deleted = 0
-                    WHEN MATCHED THEN UPDATE SET duoc_phep = 1, updated_user = @nguoiCapNhat, updated_date = SYSDATETIME()
-                    WHEN NOT MATCHED THEN INSERT (ma_vai_tro, ma_hanh_dong, duoc_phep, created_user)
-                        VALUES (@maVaiTro, s.ma_hanh_dong, 1, @nguoiCapNhat);",
-                    new { maVaiTro, nguoiCapNhat }, transaction: tx, cancellationToken: ct));
-            }
-            else
-            {
-                await conn.ExecuteAsync(new CommandDefinition(@"
-                    UPDATE dbo.quyen_vai_tro SET duoc_phep = 0, updated_user = @nguoiCapNhat, updated_date = SYSDATETIME()
-                    WHERE ma_vai_tro = @maVaiTro AND deleted = 0
-                      AND ma_hanh_dong IN (SELECT ma_hanh_dong FROM dbo.hanh_dong WHERE ma_code = 'don_hang.huy');",
-                    new { maVaiTro, nguoiCapNhat }, transaction: tx, cancellationToken: ct));
-            }
-
+            // Cờ đặc điểm của vai trò suy ra trực tiếp từ quyền vừa tick, không còn ô
+            // thiết lập riêng: don_hang.huy -> được hủy đơn, van_chuyen.xac_nhan ->
+            // thuộc nhóm nhân viên giao hàng (được gán vận đơn).
+            // Ba vai trò chuẩn không đi giao hàng vẫn bị loại trừ như trước.
             await conn.ExecuteAsync(new CommandDefinition(@"
-                UPDATE dbo.vai_tro
-                SET updated_date = SYSDATETIME(), updated_user = @nguoiCapNhat,
-                    giao_hang = @giaoHang,
-                    co_quyen_huy_don = CASE WHEN EXISTS (
+                UPDATE vt
+                SET vt.updated_date = SYSDATETIME(), vt.updated_user = @nguoiCapNhat,
+                    vt.giao_hang = CASE WHEN EXISTS (
                         SELECT 1 FROM dbo.quyen_vai_tro q JOIN dbo.hanh_dong h ON h.ma_hanh_dong = q.ma_hanh_dong
-                        WHERE q.ma_vai_tro = @maVaiTro AND q.deleted = 0 AND q.duoc_phep = 1 AND h.ma_code = 'don_hang.huy'
+                        WHERE q.ma_vai_tro = vt.ma_vai_tro AND q.deleted = 0 AND q.duoc_phep = 1
+                          AND h.ma_code = 'van_chuyen.xac_nhan'
+                    ) AND vt.ten_vai_tro NOT IN (@quanLy, @nhanVienKho, @nhanVienBanHang)
+                    THEN 1 ELSE 0 END,
+                    vt.co_quyen_huy_don = CASE WHEN EXISTS (
+                        SELECT 1 FROM dbo.quyen_vai_tro q JOIN dbo.hanh_dong h ON h.ma_hanh_dong = q.ma_hanh_dong
+                        WHERE q.ma_vai_tro = vt.ma_vai_tro AND q.deleted = 0 AND q.duoc_phep = 1
+                          AND h.ma_code = 'don_hang.huy'
                     ) THEN 1 ELSE 0 END
-                WHERE ma_vai_tro = @maVaiTro",
-                new { maVaiTro, giaoHang, nguoiCapNhat }, transaction: tx, cancellationToken: ct));
+                FROM dbo.vai_tro vt
+                WHERE vt.ma_vai_tro = @maVaiTro",
+                new
+                {
+                    maVaiTro,
+                    nguoiCapNhat,
+                    quanLy = QuyenNguoiDung.QuanLy,
+                    nhanVienKho = QuyenNguoiDung.NhanVienKho,
+                    nhanVienBanHang = QuyenNguoiDung.NhanVienBanHang
+                }, transaction: tx, cancellationToken: ct));
 
             tx.Commit();
         }
 
-        public async Task<int> TaoVaiTroAsync(string tenVaiTro, bool coQuyenHuyDon, bool giaoHang,
+        public async Task<int> TaoVaiTroAsync(string tenVaiTro,
             string? nguoiCapNhat, CancellationToken ct = default)
         {
             using var conn = _factory.CreateConnection();
             conn.Open();
             using var tx = conn.BeginTransaction();
 
+            // Vai trò mới chỉ có quyền xem Tổng quan; mọi thiết lập khác (hủy đơn,
+            // giao hàng, các quyền chức năng) do quản trị tick ở trang Phân quyền.
             var id = await conn.ExecuteScalarAsync<int>(new CommandDefinition(@"
                 INSERT INTO dbo.vai_tro (ten_vai_tro, co_quyen_huy_don, giao_hang, ngay_tao, created_user)
-                VALUES (@tenVaiTro, @coQuyenHuyDon, @giaoHang, SYSDATETIME(), @nguoiCapNhat);
+                VALUES (@tenVaiTro, 0, 0, SYSDATETIME(), @nguoiCapNhat);
                 SELECT CAST(SCOPE_IDENTITY() AS INT);",
-                new { tenVaiTro, coQuyenHuyDon, giaoHang, nguoiCapNhat },
+                new { tenVaiTro, nguoiCapNhat },
                 transaction: tx, cancellationToken: ct));
 
-            // Vai trò mới luôn thấy trang Tổng quan; các quyền khác do quản trị tick thêm.
             await conn.ExecuteAsync(new CommandDefinition(@"
                 INSERT INTO dbo.quyen_vai_tro (ma_vai_tro, ma_hanh_dong, duoc_phep, created_user)
                 SELECT @id, ma_hanh_dong, 1, @nguoiCapNhat
-                FROM dbo.hanh_dong WHERE deleted = 0 AND (ma_code = 'tong_quan.xem'
-                    OR (@coQuyenHuyDon = 1 AND ma_code IN ('don_hang.xem', 'don_hang.huy')))",
-                new { id, nguoiCapNhat, coQuyenHuyDon }, transaction: tx, cancellationToken: ct));
+                FROM dbo.hanh_dong WHERE deleted = 0 AND ma_code = 'tong_quan.xem'",
+                new { id, nguoiCapNhat }, transaction: tx, cancellationToken: ct));
 
             tx.Commit();
             return id;

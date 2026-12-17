@@ -1,6 +1,12 @@
 @{
     ViewData["Title"] = "Tạo phiếu nhập";
     var nccs = ViewBag.Nccs as List<QuanLyKhoWeb.Models.Entities.NhaCungCap> ?? new();
+    var khus = ViewBag.Khus as List<QuanLyKhoWeb.Models.Entities.KhuVucKho> ?? new();
+    var kes = ViewBag.Kes as List<QuanLyKhoWeb.Models.Entities.KeHang> ?? new();
+    var dsKhuJson = System.Text.Json.JsonSerializer.Serialize(
+        khus.Select(k => new { maKhuVuc = k.MaKhuVuc, tenKhuVuc = k.TenKhuVuc }));
+    var dsKeJson = System.Text.Json.JsonSerializer.Serialize(
+        kes.Select(k => new { maKeHang = k.MaKeHang, tenKeHang = k.TenKeHang, maKhuVuc = k.MaKhuVuc }));
 }
 <div class="page-header">
     <div>
@@ -28,13 +34,13 @@
                     </div>
                     <div class="table-responsive">
                         <table class="table table-app" id="tblItems">
-                            <thead><tr><th>Sản phẩm</th><th style="width:120px">Số lượng nhận</th><th style="width:160px">Đơn giá nhập</th><th style="width:150px">Giá bán ra</th><th></th></tr></thead>
+                            <thead><tr><th>Sản phẩm</th><th style="width:120px">Số lượng nhận</th><th style="width:160px">Đơn giá nhập</th><th style="width:150px">Giá bán ra</th><th style="width:230px">Xếp vào khu / kệ <span class="text-muted fw-normal" style="font-weight:400">— không bắt buộc</span></th><th></th></tr></thead>
                             <tbody></tbody>
                         </table>
                     </div>
                     <span class="text-danger">@if (ViewData.ModelState.TryGetValue("SoLuongThucNhans", out var loiSl) && loiSl.Errors.Count > 0) { @loiSl.Errors[0].ErrorMessage }</span>
                     <span class="text-danger d-block">@if (ViewData.ModelState.TryGetValue("GiaBans", out var loiGia) && loiGia.Errors.Count > 0) { @loiGia.Errors[0].ErrorMessage }</span>
-                    <div class="form-hint">Số lượng nhận là số được cộng vào kho khi hoàn tất phiếu. Giá vốn lấy từ sản phẩm và không sửa được; giá bán ra có thể sửa và sẽ được cập nhật cho sản phẩm khi lưu phiếu.</div>
+                    <div class="form-hint">Số lượng nhận là số được cộng vào kho khi hoàn tất phiếu. Giá vốn lấy từ sản phẩm và không sửa được; giá bán ra có thể sửa và sẽ được cập nhật cho sản phẩm khi lưu phiếu. Có thể chọn khu và kệ để xếp hàng khi hoàn tất phiếu; bỏ trống nếu chưa xếp vị trí.</div>
                 </div>
             </div>
         </div>
@@ -97,6 +103,8 @@
 
 @section Scripts {
 <script>
+const dsKhu = @Html.Raw(dsKhuJson);
+const dsKe = @Html.Raw(dsKeJson);
 let items = [];
 const fmt = n => (Number(n) || 0).toLocaleString('vi-VN') + ' đ';
 const txt = document.getElementById('txtSku'), kq = document.getElementById('kqSku');
@@ -131,9 +139,32 @@ function themDong(sp) {
     ten: sp.ten,
     sl: 1,
     giaVon: Number(sp.giaVon) || 0,
-    giaBan: Number(sp.giaTien) || 0
+    giaBan: Number(sp.giaTien) || 0,
+    maKhuVuc: null,
+    maKeHang: null
   });
   render();
+}
+function dienKe(selKe, maKhuVuc, maKeHang) {
+  selKe.innerHTML = '';
+  if (!maKhuVuc) {
+    const o = document.createElement('option');
+    o.value = ''; o.textContent = 'Chọn khu trước';
+    selKe.appendChild(o);
+    selKe.disabled = true;
+    selKe.value = '';
+    return;
+  }
+  const oKhong = document.createElement('option');
+  oKhong.value = ''; oKhong.textContent = 'Không chọn kệ (xếp vào khu)';
+  selKe.appendChild(oKhong);
+  dsKe.filter(k => k.maKhuVuc === maKhuVuc).forEach(k => {
+    const o = document.createElement('option');
+    o.value = String(k.maKeHang); o.textContent = k.tenKeHang;
+    selKe.appendChild(o);
+  });
+  selKe.disabled = false;
+  selKe.value = maKeHang ? String(maKeHang) : '';
 }
 // Chỉ dựng lại bảng khi thêm/xóa dòng. Khi sửa số lượng/giá bán chỉ cập nhật
 // mô hình + tạm tính, KHÔNG thay thế input đang thao tác.
@@ -146,7 +177,7 @@ function render() {
   const tb = document.querySelector('#tblItems tbody');
   tb.innerHTML = '';
   if (items.length === 0) {
-    tb.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-4">Chưa có dòng hàng. Tìm và chọn sản phẩm ở ô phía trên.</td></tr>';
+    tb.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-4">Chưa có dòng hàng. Tìm và chọn sản phẩm ở ô phía trên.</td></tr>';
     document.getElementById('tamTinh').textContent = fmt(0);
     return;
   }
@@ -159,9 +190,53 @@ function render() {
       <td><input type="number" name="SoLuongThucNhans" value="${it.sl}" min="1" step="1" required class="form-control form-control-sm" oninput="doiSl(${idx}, this.value)"/></td>
       <td><input type="text" class="form-control form-control-sm" value="${giaVonHienThi}" readonly aria-label="Đơn giá nhập"/></td>
       <td><input type="text" inputmode="numeric" name="GiaBans" value="${giaBanHienThi}" required class="form-control form-control-sm money" oninput="doiGiaBan(${idx}, this.value, this)"/></td>
+      <td>
+        <select class="form-select form-select-sm" data-vai-tro="khu" aria-label="Khu hàng"></select>
+        <select class="form-select form-select-sm mt-1" data-vai-tro="ke" aria-label="Kệ hàng"></select>
+        <input type="hidden" name="MaKhuVucs" value="${it.maKhuVuc || 0}"/>
+        <input type="hidden" name="MaKeHangs" value="${it.maKeHang || 0}"/>
+      </td>
       <td><button type="button" class="btn btn-sm btn-outline-danger" onclick="xoaDong(${idx})" aria-label="Bỏ dòng hàng"><i class="bi bi-trash"></i></button></td>`;
     tr.querySelector('.cell-main').textContent = it.ten;
     tr.querySelector('.cell-sub').textContent = it.maCodeSku;
+
+    const selKhu = tr.querySelector('[data-vai-tro="khu"]');
+    const selKe = tr.querySelector('[data-vai-tro="ke"]');
+    const hidKhu = tr.querySelector('[name="MaKhuVucs"]');
+    const hidKe = tr.querySelector('[name="MaKeHangs"]');
+
+    const oKhu = document.createElement('option');
+    oKhu.value = ''; oKhu.textContent = 'Không xếp khu';
+    selKhu.appendChild(oKhu);
+    dsKhu.forEach(k => {
+      const o = document.createElement('option');
+      o.value = String(k.maKhuVuc); o.textContent = k.tenKhuVuc;
+      selKhu.appendChild(o);
+    });
+    if (it.maKhuVuc && !dsKhu.some(k => k.maKhuVuc === it.maKhuVuc)) {
+      it.maKhuVuc = null;
+      it.maKeHang = null;
+    }
+    if (it.maKeHang && !dsKe.some(k => k.maKeHang === it.maKeHang && k.maKhuVuc === it.maKhuVuc)) {
+      it.maKeHang = null;
+    }
+    selKhu.value = it.maKhuVuc ? String(it.maKhuVuc) : '';
+    hidKhu.value = it.maKhuVuc || 0;
+    hidKe.value = it.maKeHang || 0;
+    dienKe(selKe, it.maKhuVuc, it.maKeHang);
+
+    selKhu.addEventListener('change', () => {
+      it.maKhuVuc = selKhu.value ? Number(selKhu.value) : null;
+      it.maKeHang = null;
+      hidKhu.value = it.maKhuVuc || 0;
+      hidKe.value = 0;
+      dienKe(selKe, it.maKhuVuc, null);
+    });
+    selKe.addEventListener('change', () => {
+      it.maKeHang = selKe.value ? Number(selKe.value) : null;
+      hidKe.value = it.maKeHang || 0;
+    });
+
     tb.appendChild(tr);
   });
   capNhatTong();

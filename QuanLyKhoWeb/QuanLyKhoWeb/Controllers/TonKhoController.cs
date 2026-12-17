@@ -463,7 +463,15 @@ namespace QuanLyKhoWeb.Controllers
                 .Include(x => x.ChiTietPhieuNhapKhos).ThenInclude(c => c.MaSkuNavigation).ThenInclude(s => s.MaMauSanPhamNavigation)
                 .FirstOrDefaultAsync(x => x.MaPhieuNhap == id);
             if (p == null) return NotFound();
+            ViewBag.TenKhuVuc = await _context.KhuVucKhos.ToDictionaryAsync(k => k.MaKhuVuc, k => k.TenKhuVuc);
+            ViewBag.TenKeHang = await _context.KeHangs.ToDictionaryAsync(k => k.MaKeHang, k => k.TenKeHang);
             return View(p);
+        }
+
+        private async Task NapKhuKeAsync()
+        {
+            ViewBag.Khus = await _context.KhuVucKhos.OrderBy(k => k.TenKhuVuc).ToListAsync();
+            ViewBag.Kes = await _context.KeHangs.OrderBy(k => k.TenKeHang).ToListAsync();
         }
 
         [HttpGet, Authorize(Policy = "DuocNhapKho")]
@@ -472,6 +480,7 @@ namespace QuanLyKhoWeb.Controllers
             ViewBag.Nccs = await _context.NhaCungCaps
                 .Where(n => n.TrangThaiHoatDong == true)
                 .OrderBy(n => n.TenNhaCungCap).ToListAsync();
+            await NapKhuKeAsync();
             return View();
         }
 
@@ -503,11 +512,12 @@ namespace QuanLyKhoWeb.Controllers
         [HttpPost, Authorize(Policy = "DuocNhapKho"), ValidateAntiForgeryToken]
         public async Task<IActionResult> TaoPhieu(int? maNhaCungCap, string? ghiChu,
             List<int> MaSkus, List<int> SoLuongThucNhans, List<string>? GiaBans,
-            bool luuNhap = false)
+            List<string>? MaKhuVucs, List<string>? MaKeHangs, bool luuNhap = false)
         {
             ViewBag.Nccs = await _context.NhaCungCaps
                 .Where(n => n.TrangThaiHoatDong == true)
                 .OrderBy(n => n.TenNhaCungCap).ToListAsync();
+            await NapKhuKeAsync();
 
             if (maNhaCungCap == null || !await _context.NhaCungCaps
                     .AnyAsync(n => n.MaNhaCungCap == maNhaCungCap && n.TrangThaiHoatDong == true))
@@ -529,7 +539,68 @@ namespace QuanLyKhoWeb.Controllers
                 ModelState.AddModelError("SoLuongThucNhans", "Mỗi dòng hàng cần số lượng nhận lớn hơn 0.");
             if (MaSkus.Distinct().Count() != MaSkus.Count || (GiaBans?.Count > 0 && GiaBans.Count != MaSkus.Count))
                 ModelState.AddModelError(string.Empty, "Có mã SKU trùng hoặc thiếu giá bán. Vui lòng kiểm tra các dòng hàng.");
-            if (!ModelState.IsValid || SoLuongThucNhans == null) return View();
+
+            // Vị trí xếp hàng (khu/kệ) theo từng dòng: không bắt buộc.
+            // Mỗi phần tử tương ứng 1 dòng hàng; "0" hoặc rỗng nghĩa là không xếp.
+            var khuChon = new List<int?>();
+            var keChon = new List<int?>();
+            var coGuiKhu = MaKhuVucs != null && MaKhuVucs.Count > 0;
+            var coGuiKe = MaKeHangs != null && MaKeHangs.Count > 0;
+            if (!coGuiKhu && !coGuiKe)
+            {
+                for (int i = 0; i < MaSkus.Count; i++) { khuChon.Add(null); keChon.Add(null); }
+            }
+            else if (!coGuiKhu || !coGuiKe
+                     || MaKhuVucs!.Count != MaSkus.Count || MaKeHangs!.Count != MaSkus.Count)
+            {
+                ModelState.AddModelError(string.Empty, "Thông tin khu/kệ không khớp với danh sách sản phẩm. Vui lòng thử lại.");
+            }
+            else
+            {
+                for (int i = 0; i < MaSkus.Count; i++)
+                {
+                    if (!ThuDocMaViTri(MaKhuVucs[i], out var maKhu))
+                        ModelState.AddModelError(string.Empty, $"Khu hàng ở dòng {i + 1} không hợp lệ.");
+                    if (!ThuDocMaViTri(MaKeHangs[i], out var maKe))
+                        ModelState.AddModelError(string.Empty, $"Kệ hàng ở dòng {i + 1} không hợp lệ.");
+                    khuChon.Add(maKhu);
+                    keChon.Add(maKe);
+                }
+
+                if (ModelState.IsValid)
+                {
+                    var khuIds = khuChon.Where(x => x.HasValue).Select(x => x!.Value).Distinct().ToList();
+                    var keIds = keChon.Where(x => x.HasValue).Select(x => x!.Value).Distinct().ToList();
+                    var khuHopLe = khuIds.Count == 0
+                        ? new HashSet<int>()
+                        : (await _context.KhuVucKhos.Where(k => khuIds.Contains(k.MaKhuVuc))
+                            .Select(k => k.MaKhuVuc).ToListAsync()).ToHashSet();
+                    var khuCuaKe = keIds.Count == 0
+                        ? new Dictionary<int, int>()
+                        : await _context.KeHangs.Where(k => keIds.Contains(k.MaKeHang))
+                            .ToDictionaryAsync(k => k.MaKeHang, k => k.MaKhuVuc);
+
+                    for (int i = 0; i < MaSkus.Count; i++)
+                    {
+                        var maKhu = khuChon[i];
+                        var maKe = keChon[i];
+                        if (maKhu.HasValue && !khuHopLe.Contains(maKhu.Value))
+                        {
+                            ModelState.AddModelError(string.Empty, $"Khu hàng ở dòng {i + 1} không hợp lệ.");
+                            continue;
+                        }
+                        if (maKe.HasValue)
+                        {
+                            if (!maKhu.HasValue)
+                                ModelState.AddModelError(string.Empty, $"Vui lòng chọn khu hàng trước khi chọn kệ ở dòng {i + 1}.");
+                            else if (!khuCuaKe.TryGetValue(maKe.Value, out var khuCuaKeNay) || khuCuaKeNay != maKhu.Value)
+                                ModelState.AddModelError(string.Empty, $"Kệ hàng ở dòng {i + 1} không thuộc khu đã chọn.");
+                        }
+                    }
+                }
+            }
+
+            if (!ModelState.IsValid || SoLuongThucNhans == null || khuChon.Count != MaSkus.Count) return View();
 
             var maNguoi = int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var uid) ? uid : (int?)null;
             var maCode = await SinhMaPhieu();
@@ -586,7 +657,9 @@ namespace QuanLyKhoWeb.Controllers
                     // Một ô số lượng duy nhất: dùng luôn làm số kế hoạch để báo cáo cũ vẫn đọc được.
                     SoLuongKeHoach = slNhan,
                     SoLuongThucNhan = slNhan,
-                    DonGiaNhap = giaVon
+                    DonGiaNhap = giaVon,
+                    MaKhuVuc = khuChon[i],
+                    MaKeHang = keChon[i]
                     // ThanhTien là cột computed trong DB, EF tự đọc lại sau khi lưu.
                 });
             }
@@ -616,9 +689,13 @@ namespace QuanLyKhoWeb.Controllers
                 p.Add("@ma_phieu_nhap", phieu.MaPhieuNhap);
                 await conn.ExecuteAsync("sp_HoanTatNhapKho", p,
                     transaction: tx.GetDbTransaction(), commandType: CommandType.StoredProcedure);
+                await XepHangTheoViTriAsync(conn, tx.GetDbTransaction(), phieu.MaPhieuNhap, maNguoi);
 
                 await tx.CommitAsync();
-                TempData["ThongBao"] = $"Đã tạo phiếu nhập {maCode} và cộng tồn kho.";
+                var coXepViTri = phieu.ChiTietPhieuNhapKhos.Any(c => c.MaKhuVuc.HasValue);
+                TempData["ThongBao"] = coXepViTri
+                    ? $"Đã tạo phiếu nhập {maCode}, cộng tồn kho và xếp hàng vào khu/kệ đã chọn."
+                    : $"Đã tạo phiếu nhập {maCode} và cộng tồn kho.";
                 return RedirectToAction(nameof(ChiTietPhieu), new { id = phieu.MaPhieuNhap });
             }
             catch (SqlException ex)
@@ -634,14 +711,27 @@ namespace QuanLyKhoWeb.Controllers
         [HttpPost, Authorize(Policy = "DuocNhapKho"), ValidateAntiForgeryToken]
         public async Task<IActionResult> HoanTatPhieu(int id)
         {
+            var maNguoi = int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var uid) ? uid : (int?)null;
             try
             {
                 using var conn = (SqlConnection)_factory.CreateConnection();
-                var p = new DynamicParameters();
-                p.Add("@ma_phieu_nhap", id);
                 await conn.OpenAsync();
-                await conn.ExecuteAsync("sp_HoanTatNhapKho", p, commandType: CommandType.StoredProcedure);
-                TempData["ThongBao"] = "Đã hoàn tất phiếu nhập, tồn kho đã được cộng.";
+                using var tx = conn.BeginTransaction();
+                try
+                {
+                    var p = new DynamicParameters();
+                    p.Add("@ma_phieu_nhap", id);
+                    await conn.ExecuteAsync("sp_HoanTatNhapKho", p, tx, commandType: CommandType.StoredProcedure);
+                    await XepHangTheoViTriAsync(conn, tx, id, maNguoi);
+                    tx.Commit();
+                    TempData["ThongBao"] = "Đã hoàn tất phiếu nhập, tồn kho đã được cộng.";
+                }
+                catch
+                {
+                    // SP có thể đã rollback cả transaction bên ngoài; bỏ qua lỗi rollback kép.
+                    try { tx.Rollback(); } catch { }
+                    throw;
+                }
             }
             catch (SqlException ex)
             {
@@ -696,6 +786,64 @@ namespace QuanLyKhoWeb.Controllers
             await _context.SaveChangesAsync();
             TempData["ThongBao"] = $"Đã xóa phiếu {p.MaCodePhieuNhap}.";
             return RedirectToAction(nameof(PhieuNhap));
+        }
+
+        private sealed class ViTriNhapKhoRow
+        {
+            public int MaSku { get; set; }
+            public int SoLuong { get; set; }
+            public int? MaKhuVuc { get; set; }
+            public int? MaKeHang { get; set; }
+        }
+
+        // Đọc mã khu/kệ từ form: rỗng hoặc "0" = không xếp, còn lại phải là số dương.
+        private static bool ThuDocMaViTri(string? giaTri, out int? ma)
+        {
+            ma = null;
+            if (string.IsNullOrWhiteSpace(giaTri)) return true;
+            if (!int.TryParse(giaTri.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var so)) return false;
+            if (so == 0) return true;
+            if (so < 0) return false;
+            ma = so;
+            return true;
+        }
+
+        // Sau khi phiếu hoàn tất và cộng tồn, xếp số lượng thực nhận vào khu/kệ đã chọn.
+        // Chạy trong cùng transaction với sp_HoanTatNhapKho để không lệch tồn/vị trí.
+        private static async Task XepHangTheoViTriAsync(IDbConnection conn, IDbTransaction tx,
+            int maPhieuNhap, int? maNguoi)
+        {
+            var ds = await conn.QueryAsync<ViTriNhapKhoRow>(@"
+                SELECT ma_sku AS MaSku, so_luong_thuc_nhan AS SoLuong,
+                       ma_khu_vuc AS MaKhuVuc, ma_ke_hang AS MaKeHang
+                FROM dbo.chi_tiet_phieu_nhap_kho
+                WHERE ma_phieu_nhap = @maPhieuNhap
+                  AND (ma_khu_vuc IS NOT NULL OR ma_ke_hang IS NOT NULL)",
+                new { maPhieuNhap }, transaction: tx);
+            foreach (var ct in ds)
+            {
+                if (ct.SoLuong <= 0) continue;
+                if (ct.MaKeHang.HasValue)
+                {
+                    var p = new DynamicParameters();
+                    p.Add("@ma_sku", ct.MaSku);
+                    p.Add("@ma_ke_hang", ct.MaKeHang.Value);
+                    p.Add("@so_luong", ct.SoLuong);
+                    p.Add("@ma_nguoi_thuc_hien", maNguoi);
+                    await conn.ExecuteAsync("sp_ThemSkuVaoKe", p,
+                        transaction: tx, commandType: CommandType.StoredProcedure);
+                }
+                else if (ct.MaKhuVuc.HasValue)
+                {
+                    var p = new DynamicParameters();
+                    p.Add("@ma_sku", ct.MaSku);
+                    p.Add("@ma_khu_vuc", ct.MaKhuVuc.Value);
+                    p.Add("@so_luong", ct.SoLuong);
+                    p.Add("@ma_nguoi_thuc_hien", maNguoi);
+                    await conn.ExecuteAsync("sp_ThemSkuVaoKhu", p,
+                        transaction: tx, commandType: CommandType.StoredProcedure);
+                }
+            }
         }
 
         // Mã phiếu dạng PN-yyyyMMdd-### (tăng đến khi hết trùng trong ngày)
