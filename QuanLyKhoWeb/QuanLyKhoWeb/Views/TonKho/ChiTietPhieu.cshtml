@@ -3,6 +3,8 @@
     ViewData["Title"] = "Chi tiết phiếu nhập";
     // Chỉ Quản lý + NV kho được hoàn tất/hủy/xóa phiếu nhập
     var duocTao = QuanLyKhoWeb.Authorization.QuyenNguoiDung.NhapKho(User);
+    var tenKhuVuc = ViewBag.TenKhuVuc as Dictionary<int, string> ?? new Dictionary<int, string>();
+    var tenKeHang = ViewBag.TenKeHang as Dictionary<int, string> ?? new Dictionary<int, string>();
     decimal tongThucNhan = 0;
 }
 <div class="page-header">
@@ -41,14 +43,33 @@
             <h6 class="section-title"><i class="bi bi-card-list"></i>Dòng hàng trong phiếu</h6>
             <div class="table-responsive">
                 <table class="table table-app mb-0">
-                    <thead><tr><th>Mã SKU</th><th>Sản phẩm</th><th class="num">Số lượng nhận</th><th class="num">Đơn giá nhập</th><th class="num">Thành tiền</th></tr></thead>
+                    <thead><tr><th>Mã SKU</th><th>Sản phẩm</th><th>Vị trí xếp</th><th class="num">Số lượng nhận</th><th class="num">Đơn giá nhập</th><th class="num">Thành tiền</th></tr></thead>
                     <tbody>
                     @foreach (var c in Model.ChiTietPhieuNhapKhos)
                     {
                         tongThucNhan += c.SoLuongThucNhan;
+                        string viTri;
+                        if (c.MaKhuVuc is int khuId)
+                        {
+                            var tenKhu = tenKhuVuc.TryGetValue(khuId, out var tk) ? tk : "—";
+                            if (c.MaKeHang is int keId)
+                            {
+                                var tenKe = tenKeHang.TryGetValue(keId, out var tke) ? tke : "—";
+                                viTri = $"{tenKhu} / {tenKe}";
+                            }
+                            else
+                            {
+                                viTri = $"{tenKhu} (chưa chọn kệ)";
+                            }
+                        }
+                        else
+                        {
+                            viTri = "Chưa xếp";
+                        }
                         <tr>
                             <td><span class="sku">@c.MaSkuNavigation?.MaCodeSku</span></td>
                             <td class="cell-main">@c.MaSkuNavigation?.MaMauSanPhamNavigation?.TenSanPham</td>
+                            <td class="cell-sub">@viTri</td>
                             <td class="num fw-semibold">@c.SoLuongThucNhan</td>
                             <td class="num">@((c.DonGiaNhap ?? 0).ToString("N0")) đ</td>
                             <td class="num fw-semibold">@((c.ThanhTien ?? 0).ToString("N0")) đ</td>

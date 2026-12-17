@@ -2,6 +2,7 @@
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using QuanLyKhoWeb.Authorization;
 using QuanLyKhoWeb.Data;
 using QuanLyKhoWeb.Models.Entities;
 using QuanLyKhoWeb.Models.ViewModels;
@@ -195,7 +196,7 @@ namespace QuanLyKhoWeb.Controllers
         // Hệ thống cho phép tối đa 2 tài khoản Quản lý đang hoạt động (trước đây chỉ 1).
         // Giới hạn được kiểm tra ở sp_TaoNhanVien / sp_CapNhatNhanVien.
         [HttpPost, Authorize(Policy = "SuaNhanVien"), ValidateAntiForgeryToken]
-        public async Task<IActionResult> DoiTrangThai(int id, bool trangThai, string? tenVaiTro, bool giaoHang = false)
+        public async Task<IActionResult> DoiTrangThai(int id, bool trangThai, string? tenVaiTro)
         {
             var nv = await _context.NguoiDungs.Include(n => n.MaVaiTroNavigation).FirstOrDefaultAsync(n => n.MaNguoiDung == id);
             if (nv == null) return NotFound();
@@ -232,32 +233,12 @@ namespace QuanLyKhoWeb.Controllers
                 p.Add("@chi_nhanh_ngan_hang", nv.ChiNhanhNganHang);
                 p.Add("@trang_thai_hoat_dong", trangThai);
                 // Chỉ áp dụng khi vai trò MỚI hoàn toàn; vai trò đã có sẵn thì SP giữ nguyên quyền cũ.
+                // Cờ giao hàng của vai trò do quyền van_chuyen.xac_nhan quyết định ở trang Phân quyền;
+                // khi tạo vai trò chuẩn "Nhân viên giao hàng" qua form này thì vẫn bật sẵn như trước.
                 p.Add("@co_quyen_huy_don", false);
-                p.Add("@giao_hang", giaoHang);
+                p.Add("@giao_hang", QuyenNguoiDung.LaVaiTroGiaoHangChuan(vaiTroMoi));
                 await conn.OpenAsync();
                 await conn.ExecuteAsync("sp_CapNhatNhanVien", p, commandType: CommandType.StoredProcedure);
-
-                // Cờ giao hàng nằm trên VAI TRÒ, không phải trên từng nhân viên.
-                // SP chỉ dùng @giao_hang khi phải tạo vai trò mới; nếu quản lý bật/tắt cờ
-                // cho vai trò hiện có thì phải cập nhật chính vai trò đó (áp cho mọi người cùng vai trò).
-                var vaiTroHienTai = nv.MaVaiTroNavigation;
-                if (vaiTroHienTai != null
-                    && string.Equals(vaiTroMoi, vaiTroHienTai.TenVaiTro, StringComparison.OrdinalIgnoreCase)
-                    && (vaiTroHienTai.GiaoHang == true) != giaoHang)
-                {
-                    var pCo = new DynamicParameters();
-                    pCo.Add("@ma_vai_tro", vaiTroHienTai.MaVaiTro);
-                    pCo.Add("@giao_hang", giaoHang);
-                    pCo.Add("@ma_nguoi_dung", nv.MaNguoiDung);
-                    pCo.Add("@ma_nguoi_thuc_hien", maThucHien);
-                    pCo.Add("@gia_tri_cu", vaiTroHienTai.GiaoHang == true);
-                    await conn.ExecuteAsync(@"
-                        UPDATE vai_tro SET giao_hang = @giao_hang WHERE ma_vai_tro = @ma_vai_tro;
-                        INSERT INTO nhat_ky_thay_doi_nguoi_dung (ma_nguoi_dung, ma_nguoi_thuc_hien, ten_truong, gia_tri_cu, gia_tri_moi)
-                        VALUES (@ma_nguoi_dung, @ma_nguoi_thuc_hien, N'giao_hang',
-                                CONVERT(NVARCHAR(255), @gia_tri_cu), CONVERT(NVARCHAR(255), @giao_hang));
-                    ", pCo);
-                }
 
                 TempData["ThongBao"] = "Đã cập nhật trạng thái và vai trò nhân viên.";
             }

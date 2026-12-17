@@ -47,7 +47,7 @@
   align-items: center;
   gap: 6px;
 }
-.in-toolbar .in-btn--primary { background: #1C7ED6; color: #fff; }
+.in-toolbar .in-btn--primary { background: #1B5FE0; color: #fff; }
 .in-toolbar .in-btn--ghost { background: #24384B; color: #E7EEF6; }
 .in-toolbar .in-btn:hover { filter: brightness(1.08); }
 

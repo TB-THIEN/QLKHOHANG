@@ -325,7 +325,7 @@ app.MapGet("/manifest.webmanifest", async (IThuongHieuService dichVu) =>
         start_url = "./",
         scope = "./",
         display = "standalone",
-        theme_color = "#1C7ED6",
+        theme_color = "#1B5FE0",
         background_color = "#F2F7FC",
         icons = new[]
         {

@@ -127,25 +127,13 @@ namespace QuanLyKhoWeb.Controllers
         public async Task<IActionResult> Create()
         {
             ViewBag.DanhMucs = await _context.DanhMucs.Select(d => d.TenDanhMuc).ToListAsync();
-            ViewBag.Khus = await _context.KhuVucKhos.OrderBy(k => k.TenKhuVuc).ToListAsync();
             return View(new SanPhamCreateVm());
-        }
-
-        // Kệ thuộc 1 khu (để chọn vị trí xếp ngay khi thêm sản phẩm)
-        public async Task<IActionResult> KeTheoKhu(int maKhuVuc)
-        {
-            var list = await _context.KeHangs
-                .Where(k => k.MaKhuVuc == maKhuVuc)
-                .OrderBy(k => k.TenKeHang)
-                .Select(k => new { k.MaKeHang, k.TenKeHang }).ToListAsync();
-            return Json(list);
         }
 
         [HttpPost, Authorize(Policy = "SuaSanPham"), ValidateAntiForgeryToken]
         public async Task<IActionResult> Create(SanPhamCreateVm vm)
         {
             ViewBag.DanhMucs = await _context.DanhMucs.Select(d => d.TenDanhMuc).ToListAsync();
-            ViewBag.Khus = await _context.KhuVucKhos.OrderBy(k => k.TenKhuVuc).ToListAsync();
 
             // Kiểm tra các file ảnh đã chọn: đúng định dạng, không vượt dung lượng, không quá số lượng.
             KiemTraAnh(vm.HinhAnhs, nameof(vm.HinhAnhs));
@@ -157,22 +145,6 @@ namespace QuanLyKhoWeb.Controllers
             QuanLyKhoWeb.Services.KiemTraDauVao.BaoLoiSoNguyen(ModelState, nameof(vm.GiaVon),
                 "Giá vốn phải là số lớn hơn hoặc bằng 0 (không nhập chữ).",
                 nameof(vm.GiaVon));
-
-            var soLuongTrenKe = vm.SoLuongTrenKe ?? 0;
-            QuanLyKhoWeb.Services.KiemTraDauVao.BaoLoiSoNguyen(ModelState, nameof(vm.SoLuongTrenKe),
-                "Số lượng trên kệ phải là số nguyên lớn hơn hoặc bằng 0 (không nhập chữ hay số thập phân).",
-                nameof(vm.SoLuongTrenKe));
-
-            if (vm.MaKhuVuc.HasValue && !await _context.KhuVucKhos.AnyAsync(k => k.MaKhuVuc == vm.MaKhuVuc.Value))
-                ModelState.AddModelError(nameof(vm.MaKhuVuc), "Khu hàng không hợp lệ.");
-            if (vm.MaKeHang.HasValue && !vm.MaKhuVuc.HasValue)
-                ModelState.AddModelError(nameof(vm.MaKeHang), "Vui lòng chọn khu hàng trước khi chọn kệ.");
-            else if (vm.MaKeHang.HasValue && !await _context.KeHangs.AnyAsync(k => k.MaKeHang == vm.MaKeHang.Value && k.MaKhuVuc == vm.MaKhuVuc))
-                ModelState.AddModelError(nameof(vm.MaKeHang), "Kệ hàng không thuộc khu đã chọn.");
-            if (soLuongTrenKe > 0 && !vm.MaKhuVuc.HasValue)
-                ModelState.AddModelError(nameof(vm.MaKhuVuc), "Vui lòng chọn khu hàng khi nhập số lượng trên kệ.");
-            if (vm.MaKeHang.HasValue && soLuongTrenKe <= 0)
-                ModelState.AddModelError(nameof(vm.SoLuongTrenKe), "Vui lòng nhập số lượng lớn hơn 0 khi chọn kệ.");
 
             // Giá vốn không được vượt giá bán (SP cũng chặn, báo sớm cho người dùng thấy).
             if (vm.GiaVon.HasValue && vm.GiaTien.HasValue && vm.GiaVon.Value > vm.GiaTien.Value)
@@ -194,7 +166,7 @@ namespace QuanLyKhoWeb.Controllers
                 p.Add("@ten_san_pham", vm.TenSanPham);
                 p.Add("@gia_tien", vm.GiaTien!.Value);
                 p.Add("@gia_von", vm.GiaVon ?? 0);
-                p.Add("@so_luong", soLuongTrenKe);
+                p.Add("@so_luong", 0);
                 p.Add("@danh_muc", vm.DanhMuc);
                 p.Add("@nhan_hieu", vm.NhanHieu);
                 p.Add("@loai_san_pham", vm.LoaiSanPham);
@@ -224,40 +196,7 @@ namespace QuanLyKhoWeb.Controllers
                 // Ảnh đã ghi ra đĩa nhưng người dùng bỏ khỏi danh sách trước khi lưu -> dọn rác
                 XoaFileAnh(LayFileDaGhi(dsFileMoi).Where(a => !dsDuongDanAnh.Contains(a)));
 
-                if (soLuongTrenKe > 0 && maSkuMoi > 0)
-                {
-                    try
-                    {
-                        if (vm.MaKeHang.HasValue)
-                        {
-                            var pk = new DynamicParameters();
-                            pk.Add("@ma_sku", maSkuMoi);
-                            pk.Add("@ma_ke_hang", vm.MaKeHang.Value);
-                            pk.Add("@so_luong", soLuongTrenKe);
-                            pk.Add("@ma_nguoi_thuc_hien", maNguoi);
-                            await conn.ExecuteAsync("sp_ThemSkuVaoKe", pk, commandType: CommandType.StoredProcedure);
-                            TempData["ThongBao"] = $"Đã tạo sản phẩm, mã SKU {maSku}, xếp {soLuongTrenKe} lên kệ.";
-                        }
-                        else if (vm.MaKhuVuc.HasValue)
-                        {
-                            var pk = new DynamicParameters();
-                            pk.Add("@ma_sku", maSkuMoi);
-                            pk.Add("@ma_khu_vuc", vm.MaKhuVuc.Value);
-                            pk.Add("@so_luong", soLuongTrenKe);
-                            pk.Add("@ma_nguoi_thuc_hien", maNguoi);
-                            await conn.ExecuteAsync("sp_ThemSkuVaoKhu", pk, commandType: CommandType.StoredProcedure);
-                            TempData["ThongBao"] = $"Đã tạo sản phẩm, mã SKU {maSku}, xếp {soLuongTrenKe} vào khu.";
-                        }
-                    }
-                    catch (SqlException ex)
-                    {
-                        TempData["Loi"] = $"Đã tạo sản phẩm {maSku} nhưng chưa xếp được vào vị trí: {ex.Message}";
-                    }
-                }
-                else
-                {
-                    TempData["ThongBao"] = $"Đã tạo sản phẩm, mã SKU {maSku}. Tạo phiếu nhập kho để cộng tồn.";
-                }
+                TempData["ThongBao"] = $"Đã tạo sản phẩm, mã SKU {maSku}. Tạo phiếu nhập kho để cộng tồn.";
                 return RedirectToAction(nameof(Index));
             }
             catch (SqlException ex)

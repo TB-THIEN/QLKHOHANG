@@ -278,6 +278,8 @@ CREATE TABLE chi_tiet_phieu_nhap_kho (
     so_luong_ke_hoach INT NOT NULL DEFAULT 0,              -- Số lượng dự kiến nhập (theo ASN)
     so_luong_thuc_nhan INT NOT NULL DEFAULT 0,             -- Số lượng thực tế nhận được
     don_gia_nhap DECIMAL(15,2) DEFAULT 0,                  -- Đơn giá nhập
+    ma_khu_vuc INT NULL,                                   -- Khu xếp hàng khi hoàn tất phiếu (không bắt buộc)
+    ma_ke_hang INT NULL,                                   -- Kệ xếp hàng khi hoàn tất phiếu (không bắt buộc)
     thanh_tien AS (so_luong_thuc_nhan * don_gia_nhap) PERSISTED, -- Lưu thành tiền của phiếu đó (cột tính toán)
     -- chặn số lượng/đơn giá bị ghi âm
     CONSTRAINT CK_ctpn_soluong CHECK (
@@ -2974,4 +2976,11 @@ END;';
 END
 CLOSE cur_bang;
 DEALLOCATE cur_bang;
+GO
+
+-- 31. Vị trí xếp hàng chọn khi lập phiếu nhập (không bắt buộc, idempotent).
+IF COL_LENGTH(N'dbo.chi_tiet_phieu_nhap_kho', N'ma_khu_vuc') IS NULL
+    ALTER TABLE dbo.chi_tiet_phieu_nhap_kho ADD ma_khu_vuc INT NULL;
+IF COL_LENGTH(N'dbo.chi_tiet_phieu_nhap_kho', N'ma_ke_hang') IS NULL
+    ALTER TABLE dbo.chi_tiet_phieu_nhap_kho ADD ma_ke_hang INT NULL;
 GO

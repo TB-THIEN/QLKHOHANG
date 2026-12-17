@@ -413,6 +413,12 @@ namespace QuanLyKhoWeb.Controllers
                 TempData["Loi"] = $"Không thể xóa {ke.TenKeHang} vì đang có đơn xuất kho tham chiếu. Hãy xử lý/hủy đơn trước.";
                 return RedirectToAction(nameof(Index));
             }
+            if (await _context.ChiTietPhieuNhapKhos.AnyAsync(c => c.MaKeHang == maKeHang
+                    && (c.MaPhieuNhapNavigation.TrangThai == "PENDING" || c.MaPhieuNhapNavigation.TrangThai == "RECEIVING")))
+            {
+                TempData["Loi"] = $"Không thể xóa {ke.TenKeHang} vì đang có phiếu nhập chờ xếp hàng vào kệ này. Hãy hoàn tất hoặc hủy phiếu trước.";
+                return RedirectToAction(nameof(Index));
+            }
 
             try
             {
@@ -479,6 +485,13 @@ namespace QuanLyKhoWeb.Controllers
                     TempData["Loi"] = $"Không thể xóa {khu.TenKhuVuc} vì đang có đơn xuất kho tham chiếu. Hãy xử lý/hủy đơn trước.";
                     return RedirectToAction(nameof(Index));
                 }
+            }
+            if (await _context.ChiTietPhieuNhapKhos.AnyAsync(c =>
+                    (c.MaKhuVuc == maKhuVuc || (c.MaKeHang != null && maKesKhu.Contains(c.MaKeHang.Value)))
+                    && (c.MaPhieuNhapNavigation.TrangThai == "PENDING" || c.MaPhieuNhapNavigation.TrangThai == "RECEIVING")))
+            {
+                TempData["Loi"] = $"Không thể xóa {khu.TenKhuVuc} vì đang có phiếu nhập chờ xếp hàng vào khu/kệ này. Hãy hoàn tất hoặc hủy phiếu trước.";
+                return RedirectToAction(nameof(Index));
             }
 
             var soKeXoa = khu.KeHangs.Count;

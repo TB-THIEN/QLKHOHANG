@@ -1,7 +1,6 @@
 @model QuanLyKhoWeb.Models.ViewModels.SanPhamCreateVm
 @{
     ViewData["Title"] = "Thêm sản phẩm";
-    var khus = ViewBag.Khus as List<QuanLyKhoWeb.Models.Entities.KhuVucKho> ?? new();
 }
 <div class="page-header">
     <div>
@@ -121,34 +120,6 @@
                 </div>
 
                 <div class="form-block">
-                    <h6 class="section-title"><i class="bi bi-hdd-rack"></i>Vị trí xếp ban đầu <span class="text-muted" style="font-weight:400">— không bắt buộc</span></h6>
-                    <div class="form-grid">
-                        <div>
-                            <label asp-for="MaKhuVuc" class="form-label"></label>
-                            <select asp-for="MaKhuVuc" id="selKhu" class="form-select">
-                                <option value="">Không xếp khu</option>
-                                @foreach (var k in khus) { <option value="@k.MaKhuVuc">@k.TenKhuVuc</option> }
-                            </select>
-                            <span asp-validation-for="MaKhuVuc" class="text-danger"></span>
-                        </div>
-                        <div>
-                            <label asp-for="MaKeHang" class="form-label"></label>
-                            <select asp-for="MaKeHang" id="selKe" class="form-select" disabled>
-                                <option value="">Chọn khu trước</option>
-                            </select>
-                            <span class="form-hint">Bỏ trống kệ để xếp trực tiếp vào khu.</span>
-                            <span asp-validation-for="MaKeHang" class="text-danger"></span>
-                        </div>
-                        <div>
-                            <label asp-for="SoLuongTrenKe" class="form-label"></label>
-                            <input asp-for="SoLuongTrenKe" type="number" min="0" step="1" class="form-control" placeholder="VD: 10" />
-                            <span class="form-hint">Trở thành tồn ban đầu tại vị trí đã chọn.</span>
-                            <span asp-validation-for="SoLuongTrenKe" class="text-danger"></span>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="form-block">
                     <h6 class="section-title"><i class="bi bi-file-text"></i>Mô tả</h6>
                     <textarea asp-for="MoTa" class="form-control" rows="3" placeholder="Ghi chú thêm về sản phẩm, quy cách đóng gói…"></textarea>
                 </div>
@@ -182,7 +153,6 @@
                     <div class="summary-row"><dt>Tên sản phẩm</dt><dd id="sumTen">Chưa nhập</dd></div>
                     <div class="summary-row"><dt>Danh mục</dt><dd id="sumDanhMuc">Chưa nhập</dd></div>
                     <div class="summary-row"><dt>Giá tiền</dt><dd id="sumGia">Chưa nhập</dd></div>
-                    <div class="summary-row"><dt>Tồn ban đầu</dt><dd id="sumTon">0</dd></div>
                 </dl>
             </div>
             <div class="summary-actions">
@@ -223,28 +193,7 @@
           icon: 'bi-palette', allowCreate: false, showOnFocus: true
         });
 
-        (function () {
-            var selKhu = document.getElementById('selKhu'), selKe = document.getElementById('selKe');
-            var daChonKe = '@(Model.MaKeHang?.ToString() ?? "")';
-            selKhu.addEventListener('change', async () => {
-                selKe.innerHTML = '<option value="">Đang tải kệ…</option>';
-                selKe.disabled = true;
-                if (!selKhu.value) { selKe.innerHTML = '<option value="">Chọn khu trước</option>'; return; }
-                const res = await fetch('/SanPham/KeTheoKhu?maKhuVuc=' + selKhu.value);
-                const list = await res.json();
-                selKe.innerHTML = '<option value="">Không chọn kệ (xếp vào khu)</option>';
-                list.forEach(k => {
-                    const o = document.createElement('option');
-                    o.value = k.maKeHang; o.textContent = k.tenKeHang;
-                    selKe.appendChild(o);
-                });
-                if (daChonKe) selKe.value = daChonKe;
-                selKe.disabled = false;
-            });
-            if (selKhu.value) selKhu.dispatchEvent(new Event('change'));
-        })();
-
-        // Tóm tắt trực tiếp bên phải: mã SKU dự kiến + giá + tồn
+        // Tóm tắt trực tiếp bên phải: mã SKU dự kiến + giá
         (function () {
             const ten = document.getElementById('TenSanPham');
             const dm = document.getElementById('txtDm');
@@ -252,11 +201,9 @@
             const mau = document.getElementById('txtMauSac');
             const ngay = document.getElementById('NgayLoHang');
             const gia = document.getElementById('giaTien');
-            const ton = document.getElementById('SoLuongTrenKe');
             const sumTen = document.getElementById('sumTen');
             const sumDm = document.getElementById('sumDanhMuc');
             const sumGia = document.getElementById('sumGia');
-            const sumTon = document.getElementById('sumTon');
 
             function boDau(s) {
                 return (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D');
@@ -287,9 +234,8 @@
                 sumTen.textContent = ten.value.trim() || 'Chưa nhập';
                 sumDm.textContent = dm.value.trim() || 'Chưa nhập';
                 sumGia.textContent = gia.value.trim() ? gia.value.trim() + ' đ' : 'Chưa nhập';
-                sumTon.textContent = ton.value && Number(ton.value) > 0 ? ton.value : '0';
             }
-            [ten, dm, cl, mau, ngay, gia, ton].forEach(function (el) {
+            [ten, dm, cl, mau, ngay, gia].forEach(function (el) {
                 if (!el) return;
                 el.addEventListener('input', capNhat);
                 el.addEventListener('change', capNhat);

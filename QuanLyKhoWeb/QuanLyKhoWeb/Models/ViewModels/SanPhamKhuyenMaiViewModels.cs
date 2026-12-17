@@ -9,7 +9,7 @@ namespace QuanLyKhoWeb.Models.ViewModels
         [Display(Name = "Tên sản phẩm")]
         public string TenSanPham { get; set; } = string.Empty;
 
-        // Trang Thêm sản phẩm: bắt buộc nhập/chọn (trừ Ảnh, Mô tả, Khu/Kệ vẫn tùy chọn)
+        // Trang Thêm sản phẩm: bắt buộc nhập/chọn (trừ Ảnh, Mô tả)
         [Required(ErrorMessage = "Vui lòng nhập/chọn danh mục")]
         [Display(Name = "Danh mục")]
         public string? DanhMuc { get; set; }
@@ -46,17 +46,6 @@ namespace QuanLyKhoWeb.Models.ViewModels
         [Range(0, double.MaxValue, ErrorMessage = "Giá vốn phải >= 0")]
         [Display(Name = "Giá vốn")]
         public decimal? GiaVon { get; set; }
-
-        // Vị trí xếp ban đầu (không bắt buộc). Chọn khu mà không chọn kệ = xếp trực tiếp vào khu.
-        [Display(Name = "Khu hàng")]
-        public int? MaKhuVuc { get; set; }
-
-        [Display(Name = "Kệ hàng")]
-        public int? MaKeHang { get; set; }
-
-        [Display(Name = "Số lượng trên kệ")]
-        [Range(0, int.MaxValue, ErrorMessage = "Số lượng trên kệ phải >= 0")]
-        public int? SoLuongTrenKe { get; set; }
 
         [Display(Name = "Mô tả")]
         public string? MoTa { get; set; }
